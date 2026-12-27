@@ -75,6 +75,10 @@ export function mountInPageControl(options: {
     if (path.includes(panelHost.host)) return true;
     return path.includes(chipHost.host) && ['Enter', ' ', 'Tab', 'Escape'].includes((event as KeyboardEvent).key);
   }, closeOnEscape);
+  // Focus can fall back to the page, e.g. when the button just used becomes disabled.
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && (!document.activeElement || document.activeElement === document.body)) closeOnEscape();
+  }, true);
   window.addEventListener('pointerdown', (event) => { if (open && !owns(event)) toggle(false); }, true);
 
   function toggle(next = !open): void {
@@ -134,6 +138,8 @@ export function mountInPageControl(options: {
       return;
     }
     if (chipHost.host.parentNode !== bar) bar.prepend(chipHost.host);
+    const height = adapter.getControlHeight();
+    chipHost.host.style.height = height ? `${height}px` : '100%';
     if (panelHost.host.parentNode !== player) player.append(panelHost.host);
   }
 

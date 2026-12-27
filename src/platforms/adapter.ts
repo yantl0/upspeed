@@ -23,6 +23,8 @@ export interface PlatformAdapter {
   isHoldInput(event: Event): boolean;
   /** Where the in-page button and panel go. */
   getControlBar(): Element | null;
+  /** Height of the site's buttons if they do not fill the bar, so ours lines up with them. */
+  getControlHeight(): number | null;
   getPlayer(): HTMLElement | null;
 }
 

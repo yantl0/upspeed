@@ -46,6 +46,7 @@ export function createBilibiliAdapter(bridge: PageBridge): PlatformAdapter {
       return event.target instanceof Element && !!event.target.closest('.bpx-player-video-area');
     },
     getControlBar: () => getPlayer()?.querySelector('.bpx-player-control-bottom-right') ?? null,
+    getControlHeight: () => getPlayer()?.querySelector<HTMLElement>('.bpx-player-ctrl-setting')?.offsetHeight || null,
     getPlayer,
   };
 }

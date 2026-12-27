@@ -45,6 +45,7 @@ export function createYouTubeAdapter(bridge: PageBridge): PlatformAdapter {
       return event.target instanceof Element && !!event.target.closest(PLAYER);
     },
     getControlBar: () => getPlayer()?.querySelector('.ytp-right-controls') ?? null,
+    getControlHeight: () => null,
     getPlayer,
   };
 }
