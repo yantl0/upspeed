@@ -37,6 +37,18 @@ export interface EngineState {
   ad: boolean;
 }
 
+/**
+ * Remembers the site's own rate for this tab across page loads. Needed because YouTube stores the
+ * last speed chosen in its menu and starts the next page with it, even if that was a temporary
+ * change made while a rule was active.
+ */
+export interface BaselineMemory {
+  read(): number | null;
+  write(rate: number | null): void;
+}
+
+const NO_MEMORY: BaselineMemory = { read: () => null, write: () => {} };
+
 interface Session {
   key: string;
   startedAt: number;
@@ -59,7 +71,7 @@ export class SpeedEngine {
   #lastStatus: EngineStatus = 'idle';
 
   /** The site's own rate from before we first changed it, or null while we have not. */
-  #baseline: number | null = null;
+  #baseline: number | null;
   #lastWrite = { rate: 0, at: -Infinity };
   #guardUntil = 0;
   #corrections = 0;
@@ -76,7 +88,9 @@ export class SpeedEngine {
     private readonly adapter: PlatformAdapter,
     private readonly store: Store,
     private readonly now: () => number = Date.now,
+    private readonly memory: BaselineMemory = NO_MEMORY,
   ) {
+    this.#baseline = memory.read();
     store.subscribe(() => {
       this.#apply();
       this.#publish();
@@ -146,7 +160,11 @@ export class SpeedEngine {
   tick(): void {
     this.#sync();
     // Outside the guard window a different rate is a deliberate change, handled by onRateChange.
-    if (this.now() < this.#guardUntil) this.#apply();
+    if (this.now() < this.#guardUntil) {
+      // A timer can fire between the user's change and its event; that change must survive too.
+      if (this.#video && this.#isUserInput()) this.#handleRateChange(this.#video);
+      this.#apply();
+    }
     this.#autoRemember();
     this.#publish();
   }
@@ -221,7 +239,10 @@ export class SpeedEngine {
     if (speed !== null) {
       if (sameSpeed(video.playbackRate, speed)) return;
       if (this.#isHolding()) return; // the site will restore the speed on release
-      this.#baseline ??= video.playbackRate;
+      if (this.#baseline === null) {
+        this.#baseline = video.playbackRate;
+        this.memory.write(this.#baseline);
+      }
       this.#write(video, speed);
     } else if (this.#baseline !== null) {
       // Both sites carry the current rate over to the next video. If that rate came from us,
@@ -274,8 +295,10 @@ export class SpeedEngine {
 
   #handleRateChange(video: HTMLVideoElement): void {
     const session = this.#session;
+    if (!this.#active || !session || this.#ad || session.live) return;
+    const byUser = this.#isUserInput();
     // readyState 0: the browser resets the rate while loading. onMediaLoad deals with it.
-    if (!this.#active || !session || this.#ad || session.live || video.readyState === 0) return;
+    if (!byUser && video.readyState === 0) return;
 
     const rate = video.playbackRate;
     const { speed } = this.#target();
@@ -283,12 +306,18 @@ export class SpeedEngine {
     const now = this.now();
     if (sameSpeed(rate, this.#lastWrite.rate) && now - this.#lastWrite.at < ECHO_MS) return;
 
-    const byUser = now - this.#lastIntent < INTENT_MS || this.#isHolding() || now - this.#holdEndedAt < HOLD_RELEASE_MS;
     if (!byUser && now < this.#guardUntil) {
       if (speed !== null && this.#corrections++ < MAX_CORRECTIONS) this.#apply();
       return;
     }
     this.#setTemporary(parseSpeed(rate));
+    // We are not involved here, so from now on this is the site's own rate.
+    if (this.#baseline === null) this.memory.write(null);
+  }
+
+  #isUserInput(): boolean {
+    const now = this.now();
+    return now - this.#lastIntent < INTENT_MS || this.#isHolding() || now - this.#holdEndedAt < HOLD_RELEASE_MS;
   }
 
   #setTemporary(rate: number | null): void {

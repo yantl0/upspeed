@@ -2,7 +2,7 @@ import { SpeedEngine } from '../core/engine';
 import { createTranslate, pickLanguage } from '../core/i18n';
 import type { FetchText } from '../core/links';
 import { type KeyValueBackend, Store } from '../core/store';
-import { watchPage } from '../core/watch';
+import { tabMemory, watchPage } from '../core/watch';
 import { createAdapter, platformOf } from '../platforms';
 import { createPageAccess } from '../platforms/page-access';
 import { h } from '../ui/dom';
@@ -74,7 +74,7 @@ async function main(): Promise<void> {
   const store = new Store(gmBackend);
   await store.init();
   const adapter = createAdapter(platform, createPageAccess(platform, unsafeWindow));
-  const engine = new SpeedEngine(adapter, store);
+  const engine = new SpeedEngine(adapter, store, Date.now, tabMemory);
   const openManager = createManagerOverlay(store);
 
   watchPage(engine);

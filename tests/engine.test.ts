@@ -43,6 +43,26 @@ describe('switching creators', () => {
     expect(s.video.playbackRate).toBe(2);
   });
 
+  it('does not let a temporary speed return through the site after a page load', async () => {
+    let stored: number | null = null;
+    const memory = { read: () => stored, write: (rate: number | null) => { stored = rate; } };
+    const first = await setup({ rules: [[ALICE, 2]], memory });
+    first.open('a1', ALICE);
+    first.userSets(1.5); // YouTube remembers this for the tab
+    const second = await setup({ memory, startRate: 1.5 });
+    second.open('b1', BOB);
+    expect(second.video.playbackRate).toBe(1);
+    // And again, because YouTube still remembers it
+    const third = await setup({ memory, startRate: 1.5 });
+    third.open('b2', BOB);
+    expect(third.video.playbackRate).toBe(1);
+    // A choice made while UpSpeed is not involved is the user's own and stays
+    third.userSets(1.25);
+    const fourth = await setup({ memory, startRate: 1.25 });
+    fourth.open('b3', BOB);
+    expect(fourth.video.playbackRate).toBe(1.25);
+  });
+
   it('leaves the player alone when nothing is configured', async () => {
     const s = await setup();
     s.open('a1', ALICE);
@@ -162,6 +182,29 @@ describe('player quirks', () => {
     s.video.playbackRate = 1;
     s.reload();
     expect(s.video.playbackRate).toBe(1.25);
+  });
+
+  it('keeps a change the user makes right after loading, even if a timer sees it first', async () => {
+    const s = await setup({ rules: [[ALICE, 2]] });
+    s.open('a1', ALICE);
+    s.engine.onInput(new Event('speed-menu'));
+    s.video.playbackRate = 1.5;
+    s.engine.tick();
+    expect(s.video.playbackRate).toBe(1.5);
+    expect(s.engine.state.temporary).toBe(1.5);
+  });
+
+  it('accepts the user’s change before the video has any data, but not the browser’s reset', async () => {
+    const s = await setup({ rules: [[ALICE, 2]] });
+    s.open('a1', ALICE);
+    s.wait(6000);
+    s.video.readyState = 0;
+    s.siteSets(1);
+    expect(s.engine.state.temporary).toBeNull();
+    s.userSets(1.5);
+    s.wait(3000);
+    expect(s.video.playbackRate).toBe(1.5);
+    expect(s.engine.state.temporary).toBe(1.5);
   });
 
   it('gives up instead of fighting something that insists', async () => {

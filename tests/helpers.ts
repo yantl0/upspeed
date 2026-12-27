@@ -1,4 +1,4 @@
-import { SpeedEngine } from '../src/core/engine';
+import { type BaselineMemory, SpeedEngine } from '../src/core/engine';
 import type { Creator, Defaults } from '../src/core/model';
 import { type KeyValueBackend, Store } from '../src/core/store';
 import type { PageState, PlatformAdapter } from '../src/platforms/adapter';
@@ -19,7 +19,7 @@ export const ALICE: Creator = { platform: 'youtube', id: `UC${'a'.repeat(22)}`, 
 export const BOB: Creator = { platform: 'youtube', id: `UC${'b'.repeat(22)}`, name: 'Bob' };
 
 /** A player that behaves like the real sites: the rate survives navigation, and changes raise events. */
-export async function setup(options: { rules?: [Creator, number][]; defaults?: Partial<Defaults>; autoRemember?: boolean } = {}) {
+export async function setup(options: { rules?: [Creator, number][]; defaults?: Partial<Defaults>; autoRemember?: boolean; memory?: BaselineMemory; startRate?: number } = {}) {
   let time = 1_000_000;
   const now = () => time;
   const store = new Store(memoryBackend().backend, now);
@@ -28,7 +28,7 @@ export async function setup(options: { rules?: [Creator, number][]; defaults?: P
   await store.setDefaults({ global: null, youtube: null, bilibili: null, ...options.defaults });
   await store.setSettings({ autoRemember: options.autoRemember ?? false });
 
-  const video = { playbackRate: 1, readyState: 4, duration: 600 };
+  const video = { playbackRate: options.startRate ?? 1, readyState: 4, duration: 600 };
   const element = video as unknown as HTMLVideoElement;
   const page: PageState = { videoKey: null, creator: null, switching: false, live: false };
   const env = { ad: false, writes: [] as number[] };
@@ -41,9 +41,10 @@ export async function setup(options: { rules?: [Creator, number][]; defaults?: P
     isSpeedInput: (event) => event.type === 'speed-menu',
     isHoldInput: (event) => event.type === 'hold',
     getControlBar: () => null,
+    getControlHeight: () => null,
     getPlayer: () => null,
   };
-  const engine = new SpeedEngine(adapter, store, now);
+  const engine = new SpeedEngine(adapter, store, now, options.memory);
 
   return {
     engine, store, video, page, env,
