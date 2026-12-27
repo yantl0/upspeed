@@ -2,19 +2,22 @@
 <h1 align="center">UpSpeed</h1>
 <p align="center">Remembers the playback speed you like for each creator on YouTube and Bilibili.<br><a href="README.md">简体中文</a></p>
 
-Some creators are best at 2×, others at 1.25×. Pick a speed once, choose “Remember”, and every video by that creator starts at that speed.
+Some creators are best at 2×, others at 1.25×. Turn on “Auto-save for creator”, pick a speed once, and every video by that creator starts at that speed.
 
 UpSpeed comes in two forms with the same features: an extension for Chrome and Edge, and a userscript for Tampermonkey.
 
 | Popup | Manager |
 | --- | --- |
-| <img src="docs/screenshots/popup-rule-en-light.png" width="300" alt="Popup with the current creator, speed and presets"> | <img src="docs/screenshots/manager-en-light.png" width="560" alt="Manager with all rules, default speeds, preferences, import and export"> |
+| <img src="docs/screenshots/popup-auto-en-light.png" width="300" alt="Popup with the current speed, slider, presets, and the platform and creator defaults"> | <img src="docs/screenshots/manager-en-light.png" width="560" alt="Manager with all rules, default speeds, preferences, import and export"> |
 
 ## Features
 
 - **One speed per creator.** Creators are recognised by YouTube Channel ID or Bilibili UID, so renames do not break rules.
-- **Temporary changes stay temporary.** The site's own menu and shortcuts affect only the current video. A rule changes only when you choose “Remember”. “Remember automatically” is available in the preferences and off by default.
-- **Optional default speeds** for all platforms or for one of them. None are set initially.
+- **You decide what is saved.** The panel has an “Auto-save for creator” checkbox, off by default.
+  - Off: a change affects only the current video and never alters a saved speed.
+  - On: the current speed is saved at once, and so is every later adjustment for the creator you are watching, including those made with the site's own menu and shortcuts. Turning it off keeps what was saved.
+  - Speeds from ads, player resets, hold-to-speed-up, or before the creator is identified are never saved.
+- **Optional default speeds.** The panel shows the platform's and the creator's default together, and one click makes the current speed the platform default. A default for all platforms can be set in the manager. None are set initially.
 - **One page for all rules**: search, filter by platform, add by link, edit, delete with undo, JSON import and export.
 - **A small button in the player** opens the same panel as the popup. You can turn it off.
 - Chinese and English, light and dark mode, usable by keyboard.
