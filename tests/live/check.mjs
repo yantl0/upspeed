@@ -74,7 +74,7 @@ await page.addLocatorHandler(page.locator('.bili-mini-close-icon'), (close) => c
 
 async function openPanel() {
   await showControls();
-  await page.locator(`${area} .us-chip`).click();
+  await page.locator(`${area} .us-chip`).click({ timeout: 8000 });
   await page.locator('.us-panel').waitFor();
 }
 const pick = (speed) => page.locator('.us-presets button', { hasText: new RegExp(`^${speed}×$`) }).click();
@@ -92,6 +92,7 @@ try {
     await until('saved for the creator', (s) => s.source === names.creator);
     check('rule stored by UID', (await browser.rules())['bilibili:486906719'] === 1.5);
     await page.keyboard.press('Escape');
+    check('Escape closes the panel', await page.locator('.us-popover').isHidden());
 
     await page.locator('.rec-list a[href*="/video/BV"], .recommend-list-v1 a[href*="/video/BV"]').first().click();
     await until('next video starts at 1×, not at the old speed', (s) => s.video !== first.video && s.rate === 1 && s.source === names.none, 3000);
@@ -104,9 +105,17 @@ try {
     await until('back to the first creator: rule applied', (s) => s.video === first.video && s.rate === 1.5 && s.source === names.creator, 15_000);
     await sleep(5500);
     await showControls();
+    const choice = page.locator('.bpx-player-ctrl-playbackrate-menu-item[data-value="2"]');
     await page.locator('.bpx-player-ctrl-playbackrate').hover();
-    await page.locator('.bpx-player-ctrl-playbackrate-menu-item[data-value="2"]').click();
-    await until('site menu change is temporary', (s) => s.rate === 2 && s.source === names.temporary);
+    await sleep(500);
+    // Visitors who are not signed in may be refused the menu and the shortcut (since late 2026).
+    // The site's player API then stands in for them.
+    if (await choice.isVisible()) await choice.click();
+    else {
+      log('LIMIT', 'Bilibili offers its speed menu only after signing in; using its player API instead');
+      await page.evaluate(() => window.player.setPlaybackRate(2));
+    }
+    await until('change by the site’s own control is temporary', (s) => s.rate === 2 && s.source === names.temporary);
     await sleep(3000);
     await until('and is not fought', (s) => s.rate === 2, 100);
     check('rule unchanged', (await browser.rules())['bilibili:486906719'] === 1.5);
@@ -145,17 +154,25 @@ try {
     await until('saved for the creator', (s) => s.source === names.creator);
     check('rule stored by Channel ID', (await browser.rules())['youtube:UCuAXFkgsw1L7xaCfnd5JJOw'] === 1.75);
     await page.keyboard.press('Escape');
+    check('Escape closes the panel', await page.locator('.us-popover').isHidden());
 
     await sleep(5500);
     await page.keyboard.press('Shift+<');
     await until('site shortcut is temporary', (s) => s.rate === 1.5 && s.source === names.temporary);
     check('rule unchanged', (await browser.rules())['youtube:UCuAXFkgsw1L7xaCfnd5JJOw'] === 1.75);
 
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('ytd-watch-metadata h1').waitFor({ timeout: 20_000 });
+    await until('rule applied after a reload', (s) => s.rate === 1.75 && s.source === names.creator);
+    await page.keyboard.press('Shift+<');
+    await sleep(1500);
+    await until('site shortcut right after loading is respected', (s) => s.rate === 1.5 && s.source === names.temporary, 100);
+
     const next = page.locator('#related a[href^="/watch"]:visible').filter({ hasNotText: /Rick Astley|Mix/ }).filter({ hasText: /\w/ }).first();
     await next.click();
     await until('address changed: old speed gone', (s) => s.video !== first.video && s.rate === 1, 5000);
     await sleep(1500);
-    await openPanel();
+    await openPanel().catch(() => {}); // the player has no controls if YouTube refuses the video
     const second = await until('next video loads or is refused', (s) => s.blocked || (s.creator && s.creator !== first.creator && !s.creator.includes('…')), 15_000);
     if (second.blocked) log('LIMIT', `YouTube refused the second video: ${second.blocked}`);
     await until('no rule for this creator: 1×', (s) => s.rate === 1, 1000);
