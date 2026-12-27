@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "short_name": "__MSG_shortName__",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "version": "0.0.0",
+  "minimum_chrome_version": "123",
+  "icons": { "16": "icons/icon-16.png", "32": "icons/icon-32.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "__MSG_shortName__",
+    "default_icon": { "16": "icons/icon-16.png", "32": "icons/icon-32.png" }
+  },
+  "options_ui": { "page": "manager.html", "open_in_tab": true },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.youtube.com/*", "https://www.bilibili.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://www.bilibili.com/video/*", "https://www.bilibili.com/list/*"],
+      "js": ["page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://www.youtube.com/*", "https://www.bilibili.com/video/*", "https://www.bilibili.com/list/*"],
+      "js": ["content.js"],
+      "run_at": "document_end"
+    }
+  ]
+}
