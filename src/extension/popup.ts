@@ -54,9 +54,9 @@ async function main(): Promise<void> {
     }
     if (!panel) {
       panel = createPanel(t, {
-        setTemporary: (rate) => send({ type: 'setTemporary', rate }),
-        clearTemporary: () => send({ type: 'clearTemporary' }),
-        remember: (creatorId) => send({ type: 'remember', creatorId }),
+        setSpeed: (rate, done) => send({ type: 'setSpeed', rate, done }),
+        setPlatformDefault: () => send({ type: 'setPlatformDefault' }),
+        setAutoRemember: (on, creatorId) => send({ type: 'setAutoRemember', on, creatorId }),
         forget: (creatorId) => send({ type: 'forget', creatorId }),
         openManager,
       });

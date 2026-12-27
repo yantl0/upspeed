@@ -14,7 +14,8 @@ const HOLD_RELEASE_MS = 800;
 const ECHO_MS = 1000;
 /** Without a creator after this long, carry on with the defaults. */
 const IDENTIFY_MS = 10_000;
-const AUTO_REMEMBER_MS = 2000;
+/** People step through the site's speeds; save only where they stop. */
+const AUTO_REMEMBER_MS = 1000;
 /** Upper bound on corrections per load, so we can never end up in a tug-of-war. */
 const MAX_CORRECTIONS = 8;
 
@@ -31,6 +32,8 @@ export interface EngineState {
   /** What the player is doing right now. */
   rate: number | null;
   rule: number | null;
+  platformDefault: number | null;
+  autoRemember: boolean;
   temporary: number | null;
   source: SpeedSource;
   live: boolean;
@@ -79,7 +82,8 @@ export class SpeedEngine {
   #lastIntent = -Infinity;
   #holdSince: number | null = null;
   #holdEndedAt = -Infinity;
-  #pendingRemember: { rate: number; at: number } | null = null;
+  /** An adjustment waiting to be saved. It keeps its own creator, so moving on cannot redirect it. */
+  #pendingRemember: { creator: Creator; rate: number; at: number } | null = null;
 
   #listeners = new Set<() => void>();
   #published = '';
@@ -108,6 +112,8 @@ export class SpeedEngine {
       creator: session?.creator ?? null,
       rate: session && this.#video ? this.#video.playbackRate : null,
       rule: this.#rule(),
+      platformDefault: this.store.data.defaults[this.adapter.platform],
+      autoRemember: this.store.data.settings.autoRemember,
       temporary: session?.temporary ?? null,
       source: target.source,
       live: session?.live ?? false,
@@ -203,7 +209,6 @@ export class SpeedEngine {
         switching: page.switching, temporary: null,
       };
       this.#lastIntent = -Infinity;
-      this.#pendingRemember = null;
       this.#openGuard();
       this.#apply();
     } else {
@@ -261,8 +266,10 @@ export class SpeedEngine {
   // ---------- Events ----------
 
   /** Media (re)loaded: a new video, another part, another quality, or the end of an ad. */
-  onMediaLoad(video: EventTarget | null): void {
+  onMediaLoad(video: EventTarget | null, emptied = false): void {
     if (video !== this.adapter.getVideo()) return;
+    // The browser resets the rate now; an earlier click must not make that look deliberate.
+    if (emptied) this.#lastIntent = -Infinity;
     this.#openGuard();
     this.tick();
   }
@@ -272,7 +279,9 @@ export class SpeedEngine {
   }
 
   onHoldStart(event: Event): void {
-    if (this.#holdSince === null && this.adapter.isHoldInput(event)) this.#holdSince = this.now();
+    if (this.#holdSince !== null || this.adapter.isSpeedInput(event) || !this.adapter.isHoldInput(event)) return;
+    this.#holdSince = this.now();
+    this.#lastIntent = -Infinity; // what follows is the hold, not the speed control used before it
   }
 
   onHoldEnd(): void {
@@ -296,6 +305,7 @@ export class SpeedEngine {
   #handleRateChange(video: HTMLVideoElement): void {
     const session = this.#session;
     if (!this.#active || !session || this.#ad || session.live) return;
+    const withControl = this.now() - this.#lastIntent < INTENT_MS;
     const byUser = this.#isUserInput();
     // readyState 0: the browser resets the rate while loading. onMediaLoad deals with it.
     if (!byUser && video.readyState === 0) return;
@@ -310,7 +320,14 @@ export class SpeedEngine {
       if (speed !== null && this.#corrections++ < MAX_CORRECTIONS) this.#apply();
       return;
     }
-    this.#setTemporary(parseSpeed(rate));
+    const chosen = parseSpeed(rate);
+    this.#setTemporary(chosen);
+    this.#lastWrite.at = -Infinity;
+    // Anything else (holding, scripts, the site itself) may change the speed but is never saved.
+    if (withControl && chosen !== null) {
+      this.#lastIntent = -Infinity; // one input explains one change
+      this.#scheduleRemember(chosen);
+    }
     // We are not involved here, so from now on this is the site's own rate.
     if (this.#baseline === null) this.memory.write(null);
   }
@@ -326,53 +343,73 @@ export class SpeedEngine {
     const underlying = this.#target(true).speed;
     // Going back to the speed that would apply anyway ends the temporary change.
     session.temporary = rate !== null && underlying !== null && sameSpeed(rate, underlying) ? null : rate;
-    this.#pendingRemember = session.temporary === null ? null : { rate: session.temporary, at: this.now() };
+  }
+
+  #scheduleRemember(rate: number): void {
+    const creator = this.#session?.creator;
+    // Not identified yet: the change stays with this video. Guessing later could hit the wrong creator.
+    this.#pendingRemember = creator && this.store.data.settings.autoRemember
+      ? { creator, rate, at: this.now() } : null;
   }
 
   #autoRemember(): void {
+    if (this.#pendingRemember && this.now() - this.#pendingRemember.at >= AUTO_REMEMBER_MS) this.flush();
+  }
+
+  /** Saves a waiting adjustment now, e.g. because the page is about to close. */
+  flush(): void {
     const pending = this.#pendingRemember;
-    const session = this.#session;
-    if (!pending) return;
-    if (!this.store.data.settings.autoRemember) {
-      this.#pendingRemember = null;
-      return;
-    }
-    if (!session?.creator || session.live) return;
-    // Wait for the choice to settle: people step through speeds, and hold-to-speed-up is not a choice.
-    if (this.#holdSince !== null || this.now() - pending.at < AUTO_REMEMBER_MS) return;
     this.#pendingRemember = null;
-    if (session.temporary !== null && sameSpeed(session.temporary, pending.rate)) void this.remember(session.creator.id);
+    if (pending && this.store.data.settings.autoRemember) void this.#save(pending.creator, pending.rate);
+  }
+
+  async #save(creator: Creator, rate: number): Promise<void> {
+    await this.store.saveRule(creator, rate);
+    const session = this.#session;
+    if (session?.creator?.id === creator.id && session.temporary !== null && sameSpeed(session.temporary, rate)) {
+      session.temporary = null;
+    }
+    this.#apply();
+    this.#publish();
   }
 
   // ---------- Commands from the UI ----------
 
-  setTemporary(rate: number): void {
-    const speed = parseSpeed(rate);
+  /** The session if the user may change its speed right now. */
+  #adjustable(): Session | null {
     this.#sync();
-    if (speed === null || !this.#active || !this.#session || this.#session.live || this.#ad) return;
-    this.#setTemporary(speed);
-    this.#apply();
-    this.#publish();
+    return this.#active && this.#session && !this.#session.live && !this.#ad ? this.#session : null;
   }
 
-  clearTemporary(): void {
-    if (this.#session) this.#session.temporary = null;
+  /** `done` is false while a slider is still being dragged: the speed follows, nothing is saved. */
+  async setSpeed(rate: number, done = true): Promise<void> {
+    const speed = parseSpeed(rate);
+    const session = this.#adjustable();
+    if (speed === null || !session) return;
+    this.#setTemporary(speed);
     this.#pendingRemember = null;
     this.#apply();
     this.#publish();
+    if (done && session.creator && this.store.data.settings.autoRemember) await this.#save(session.creator, speed);
   }
 
   /** `creatorId` is the creator the user was looking at; if the page moved on, nothing is saved. */
-  async remember(creatorId: string): Promise<void> {
-    this.#sync();
-    const session = this.#session;
+  async setAutoRemember(on: boolean, creatorId: string | null): Promise<void> {
+    const creator = this.#adjustable()?.creator;
     const rate = parseSpeed(this.#video?.playbackRate);
-    if (!this.#active || !session?.creator || session.creator.id !== creatorId) return;
-    if (session.live || this.#ad || rate === null) return;
     this.#pendingRemember = null;
-    await this.store.saveRule(session.creator, rate);
-    if (session.temporary !== null && sameSpeed(session.temporary, rate)) session.temporary = null;
-    this.#apply();
+    await this.store.setSettings({ autoRemember: on });
+    if (on && creator && creator.id === creatorId && rate !== null && !this.#isHolding()) await this.#save(creator, rate);
+  }
+
+  /** Makes the current speed the default for this platform. Creator rules are left alone. */
+  async setPlatformDefault(): Promise<void> {
+    const session = this.#adjustable();
+    const rate = parseSpeed(this.#video?.playbackRate);
+    if (!session || rate === null) return;
+    await this.store.setDefaults({ ...this.store.data.defaults, [this.adapter.platform]: rate });
+    const underlying = this.#target(true).speed;
+    if (session.temporary !== null && underlying !== null && sameSpeed(session.temporary, underlying)) session.temporary = null;
     this.#publish();
   }
 

@@ -4,7 +4,10 @@ import type { Defaults, PlatformId } from './model';
 export const MIN_SPEED = 0.1;
 export const MAX_SPEED = 16;
 export const SPEED_STEP = 0.05;
-export const PRESETS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
+export const PRESETS = [1, 1.25, 1.5, 2, 3] as const;
+/** The slider covers the useful range; faster speeds can still be typed or reached with the plus button. */
+export const SLIDER_MIN = 0.25;
+export const SLIDER_MAX = 3;
 
 export const roundSpeed = (speed: number): number => Math.round(speed * 100) / 100;
 
@@ -26,7 +29,10 @@ export const stepSpeed = (speed: number, direction: 1 | -1): number =>
 
 export const sameSpeed = (a: number, b: number): boolean => Math.abs(a - b) < 0.005;
 
-export const formatSpeed = (speed: number): string => `${roundSpeed(speed)}×`;
+export const formatSpeed = (speed: number): string => `${roundSpeed(speed)}x`;
+
+/** Fixed width for places where the number changes while you look at it: 2.00x */
+export const formatSpeedFixed = (speed: number): string => `${roundSpeed(speed).toFixed(2)}x`;
 
 export type SpeedSource = 'temporary' | 'creator' | 'platform' | 'global' | 'none';
 

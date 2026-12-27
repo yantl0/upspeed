@@ -42,7 +42,7 @@ export function mountInPageControl(options: {
 }): void {
   const { adapter, engine, store } = options;
   const chipHost = createShadowHost('all:initial;display:inline-flex;align-items:center;height:100%;vertical-align:top;flex:none');
-  const panelHost = createShadowHost('all:initial;position:absolute;right:12px;z-index:2147483000;display:none');
+  const panelHost = createShadowHost('all:initial;position:absolute;right:12px;width:min(320px, calc(100% - 24px));z-index:2147483000;display:none');
   const chip = h('button', { class: 'us-chip', type: 'button', 'aria-expanded': 'false', onclick: (event: MouseEvent) => { openedByKeyboard = event.detail === 0; toggle(); } });
   chipHost.root.append(h('div', { class: 'us us-dark' }, chip));
   const popover = h('div', { class: 'us us-dark us-popover', role: 'dialog' });
@@ -107,9 +107,9 @@ export function mountInPageControl(options: {
       language = next;
       t = createTranslate(next);
       panel = createPanel(t, {
-        setTemporary: (rate) => engine.setTemporary(rate),
-        clearTemporary: () => engine.clearTemporary(),
-        remember: (id) => void engine.remember(id),
+        setSpeed: (rate, done) => void engine.setSpeed(rate, done),
+        setPlatformDefault: () => void engine.setPlatformDefault(),
+        setAutoRemember: (on, id) => void engine.setAutoRemember(on, id),
         forget: (id) => void engine.forget(id),
         openManager: () => { toggle(false); options.openManager(); },
       });

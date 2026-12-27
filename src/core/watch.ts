@@ -22,6 +22,10 @@ export const tabMemory: BaselineMemory = {
   },
 };
 
+/** Our panel sits inside the player; using it is neither the site's control nor a long press. */
+const isOurs = (event: Event): boolean =>
+  event.target instanceof Element && event.target.hasAttribute('data-upspeed');
+
 /** Connects the engine to the page's events. The timer covers sites that navigate silently. */
 export function watchPage(engine: SpeedEngine): void {
   const on = (type: string, handler: (event: Event) => void, target: EventTarget = document) =>
@@ -29,20 +33,23 @@ export function watchPage(engine: SpeedEngine): void {
 
   // Media events do not bubble, but they can be captured.
   for (const type of ['emptied', 'loadedmetadata', 'playing']) {
-    on(type, (event) => (type === 'playing' ? engine.tick() : engine.onMediaLoad(event.target)));
+    on(type, (event) => (type === 'playing' ? engine.tick() : engine.onMediaLoad(event.target, type === 'emptied')));
   }
   on('ratechange', (event) => engine.onRateChange(event.target));
 
   // On window, because it comes first: YouTube handles its shortcuts on document and stops the event there.
   const onWindow = (types: string[], handler: (event: Event) => void) => {
-    for (const type of types) on(type, (event) => { if (event.isTrusted) handler(event); }, window);
+    for (const type of types) on(type, (event) => {
+      if (event.isTrusted) handler(event);
+    }, window);
   };
-  onWindow(['pointerdown', 'click', 'input', 'change', 'keydown'], (event) => engine.onInput(event));
-  onWindow(['pointerdown', 'keydown'], (event) => engine.onHoldStart(event));
+  onWindow(['pointerdown', 'click', 'input', 'change', 'keydown'], (event) => { if (!isOurs(event)) engine.onInput(event); });
+  onWindow(['pointerdown', 'keydown'], (event) => { if (!isOurs(event)) engine.onHoldStart(event); });
   onWindow(['pointerup', 'pointercancel', 'keyup'], () => engine.onHoldEnd());
   on('blur', (event) => { if (event.target === window) engine.onHoldEnd(); }, window);
 
   for (const type of ['yt-navigate-start', 'yt-navigate-finish', 'yt-page-data-updated']) on(type, () => engine.tick());
+  on('pagehide', () => engine.flush(), window);
   on('popstate', () => engine.tick(), window);
 
   setInterval(() => engine.tick(), POLL_MS);

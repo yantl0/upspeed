@@ -4,9 +4,9 @@ import type { EngineState } from '../core/engine';
 export const PORT = 'upspeed:panel';
 
 export type Command =
-  | { type: 'setTemporary'; rate: number }
-  | { type: 'clearTemporary' }
-  | { type: 'remember'; creatorId: string }
+  | { type: 'setSpeed'; rate: number; done: boolean }
+  | { type: 'setPlatformDefault' }
+  | { type: 'setAutoRemember'; on: boolean; creatorId: string | null }
   | { type: 'forget'; creatorId: string };
 
 export type StateMessage = EngineState;

@@ -1,12 +1,15 @@
 import type { EngineState } from '../core/engine';
 import type { Translate } from '../core/i18n';
-import { PRESETS, formatSpeed, parseSpeedText, roundSpeed, sameSpeed, stepSpeed } from '../core/speed';
-import { h, icon, logo } from './dom';
+import {
+  PRESETS, SLIDER_MAX, SLIDER_MIN, SPEED_STEP, formatSpeed, formatSpeedFixed, parseSpeedText, roundSpeed, sameSpeed, stepSpeed,
+} from '../core/speed';
+import { h, icon } from './dom';
 
 export interface PanelActions {
-  setTemporary(rate: number): void;
-  clearTemporary(): void;
-  remember(creatorId: string): void;
+  /** `done` is false while the slider is being dragged. */
+  setSpeed(rate: number, done: boolean): void;
+  setPlatformDefault(): void;
+  setAutoRemember(on: boolean, creatorId: string | null): void;
   forget(creatorId: string): void;
   openManager(): void;
 }
@@ -19,22 +22,18 @@ export interface Panel {
 /** The speed control shown in the popup and inside the player. */
 export function createPanel(t: Translate, actions: PanelActions): Panel {
   let state: EngineState | null = null;
+  let sliding = false;
+  /** Chinese puts a space next to "YouTube" but not between two Chinese words. */
+  const withSite = (...args: Parameters<Translate>) =>
+    t(...args).replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '');
 
-  const name = h('div', { class: 'us-panel-name us-ellipsis' });
-  const platform = h('div', { class: 'us-small us-muted' });
-  const source = h('div', { class: 'us-source', 'aria-live': 'polite' });
+  // ---------- Speed ----------
+
   const input = h('input', {
     class: 'us-speed-input', type: 'text', inputMode: 'decimal', autocomplete: 'off', 'aria-label': t('customSpeed'),
   });
-  const step = (direction: 1 | -1) => {
-    if (state?.rate != null) actions.setTemporary(stepSpeed(state.rate, direction));
-  };
-  const slower = h('button', { class: 'us-btn us-iconbtn', type: 'button', title: t('slower'), 'aria-label': t('slower'), onclick: () => step(-1) }, icon('minus'));
-  const faster = h('button', { class: 'us-btn us-iconbtn', type: 'button', title: t('faster'), 'aria-label': t('faster'), onclick: () => step(1) }, icon('plus'));
-  const showRate = () => {
-    input.value = state?.rate != null ? formatSpeed(state.rate) : '–';
-    input.removeAttribute('aria-invalid');
-  };
+  const caption = h('div', { class: 'us-source', 'aria-live': 'polite' });
+  const showRate = (rate = state?.rate) => { input.value = rate != null ? formatSpeedFixed(rate) : '–'; };
   input.addEventListener('focus', () => {
     if (state?.rate != null) input.value = String(roundSpeed(state.rate));
     input.select();
@@ -42,71 +41,132 @@ export function createPanel(t: Translate, actions: PanelActions): Panel {
   // 'change' covers Enter as well as leaving the field.
   input.addEventListener('change', () => {
     const speed = parseSpeedText(input.value);
-    if (speed !== null) actions.setTemporary(speed);
+    if (speed !== null) actions.setSpeed(speed, true);
     else showRate();
   });
-  input.addEventListener('blur', showRate);
+  input.addEventListener('blur', () => showRate());
 
-  const presets = PRESETS.map((speed) => ({
-    speed,
-    button: h('button', { class: 'us-btn', type: 'button', onclick: () => actions.setTemporary(speed) }, formatSpeed(speed)),
-  }));
-  const note = h('p', { class: 'us-small us-muted' });
-  const remember = h('button', {
-    class: 'us-btn us-primary', type: 'button',
-    onclick: () => { if (state?.creator) actions.remember(state.creator.id); },
+  const stepButton = (direction: 1 | -1) => {
+    const label = t(direction > 0 ? 'faster' : 'slower');
+    return h('button', {
+      class: 'us-btn us-round', type: 'button', title: label, 'aria-label': label,
+      onclick: () => { if (state?.rate != null) actions.setSpeed(stepSpeed(state.rate, direction), true); },
+    }, icon(direction > 0 ? 'plus' : 'minus'));
+  };
+  const slower = stepButton(-1);
+  const faster = stepButton(1);
+
+  const slider = h('input', {
+    class: 'us-slider', type: 'range', min: String(SLIDER_MIN), max: String(SLIDER_MAX), step: String(SPEED_STEP),
+    'aria-label': t('slider'),
   });
-  const undo = h('button', { class: 'us-btn us-plain', type: 'button', onclick: () => actions.clearTemporary() }, t('undoTemporary'));
-  const forget = h('button', {
-    class: 'us-btn us-plain', type: 'button',
-    onclick: () => { if (state?.creator) actions.forget(state.creator.id); },
-  }, t('clearRule'));
-  const manage = h('button', { class: 'us-btn us-plain', type: 'button', onclick: () => actions.openManager() }, icon('list'), t('manageRules'));
+  const showSlider = (rate: number | null) => {
+    // Rates outside the range sit at the end; the number above always shows the real one.
+    const position = Math.min(SLIDER_MAX, Math.max(SLIDER_MIN, rate ?? 1));
+    if (!sliding) slider.value = String(position);
+    slider.style.setProperty('--fill', `${((position - SLIDER_MIN) / (SLIDER_MAX - SLIDER_MIN)) * 100}%`);
+    slider.setAttribute('aria-valuetext', rate === null ? '–' : formatSpeed(rate));
+  };
+  const slide = (done: boolean) => {
+    sliding = !done;
+    const rate = roundSpeed(slider.valueAsNumber);
+    showSlider(rate);
+    showRate(rate);
+    actions.setSpeed(rate, done);
+  };
+  slider.addEventListener('input', () => slide(false));
+  slider.addEventListener('change', () => slide(true));
+
+  const presets = PRESETS.map((speed) => {
+    const text = Number.isInteger(speed) ? speed.toFixed(1) : String(speed);
+    const normal = speed === 1 ? t('normal') : '';
+    const button = h('button', {
+      class: 'us-btn', type: 'button', 'aria-label': normal ? `${text} ${normal}` : text, onclick: () => actions.setSpeed(speed, true),
+    }, text);
+    return { speed, button, item: h('div', { class: 'us-preset' }, button, normal && h('span', { 'aria-hidden': 'true' }, normal)) };
+  });
+
+  // ---------- Defaults ----------
+
+  const platformName = h('dt', { class: 'us-ellipsis' });
+  const platformValue = h('dd', { class: 'us-num' });
+  const platformRow = h('div', { class: 'us-default' }, platformName, platformValue);
+  const creatorName = h('b');
+  const creatorLabel = h('dt', { class: 'us-ellipsis' }, t('creatorDefault'), ' · ', creatorName);
+  const creatorText = h('span');
+  const clear = h('button', {
+    class: 'us-btn us-plain us-clear', type: 'button', title: t('clearRule'), 'aria-label': t('clearRule'),
+    onclick: () => {
+      if (!state?.creator) return;
+      actions.forget(state.creator.id);
+      autoRemember.focus({ preventScroll: true }); // this button is about to disappear
+    },
+  }, icon('close'));
+  const creatorValue = h('dd', { class: 'us-num' }, creatorText, clear);
+  const creatorRow = h('div', { class: 'us-default' }, creatorLabel, creatorValue);
+
+  const setDefault = h('button', {
+    class: 'us-btn', type: 'button',
+    // aria-disabled instead of disabled, so that using the button does not lose the keyboard focus.
+    onclick: () => { if (setDefault.getAttribute('aria-disabled') !== 'true') actions.setPlatformDefault(); },
+  });
+  const autoRemember = h('input', {
+    class: 'us-check', type: 'checkbox',
+    onchange: () => actions.setAutoRemember(autoRemember.checked, state?.creator?.id ?? null),
+  });
 
   const element = h('div', { class: 'us-panel' },
-    h('div', { class: 'us-panel-head' }, logo(), h('div', { class: 'us-panel-title' }, name, platform)),
-    h('div', { class: 'us-speed' }, slower, h('div', { class: 'us-speed-mid' }, input, source), faster),
-    h('div', { class: 'us-presets', role: 'group', 'aria-label': t('presets') }, ...presets.map(({ button }) => button)),
+    h('div', { class: 'us-speed' }, input, caption),
+    h('div', { class: 'us-slide' }, slower, slider, faster),
+    h('div', { class: 'us-presets', role: 'group', 'aria-label': t('presets') }, ...presets.map(({ item }) => item)),
+    h('dl', { class: 'us-defaults', 'aria-label': t('defaultSpeeds') }, platformRow, creatorRow),
     h('div', { class: 'us-panel-actions' },
-      note, remember,
-      h('div', { class: 'us-panel-row' }, manage, h('div', {}, undo, forget))),
-  );
+      setDefault,
+      h('label', { class: 'us-btn', title: t('autoRememberHelp') }, autoRemember, h('span', {}, t('autoRemember')))),
+    h('div', { class: 'us-panel-foot' },
+      h('button', { class: 'us-btn us-plain', type: 'button', onclick: () => actions.openManager() }, icon('list'), t('manageRules'))));
+
+  const showDefault = (row: HTMLElement, value: HTMLElement, text: HTMLElement, speed: number | null, active: boolean) => {
+    text.textContent = speed === null ? t('notSet') : formatSpeedFixed(speed);
+    value.classList.toggle('us-unset', speed === null);
+    row.dataset.active = String(active);
+  };
 
   return {
     element,
     update(next) {
       state = next;
-      const { rate, creator, rule } = next;
+      const { rate, creator, rule, platformDefault } = next;
       const usable = rate !== null && !next.live && !next.ad;
+      const site = t(next.platform);
 
-      name.textContent = creator
-        ? creator.name || creator.id
-        : t(next.status === 'unknown' ? 'creatorUnknown' : 'identifying');
-      name.title = name.textContent;
-      platform.textContent = t(next.platform);
-      source.dataset.source = next.source;
-      source.textContent = t(`source_${next.source}`);
-      if (input !== (input.getRootNode() as Document | ShadowRoot).activeElement) showRate();
-
-      for (const control of [slower, faster, input]) control.disabled = !usable;
+      if (!sliding) {
+        if (input !== (input.getRootNode() as Document | ShadowRoot).activeElement) showRate();
+        showSlider(rate);
+      }
+      caption.textContent = next.live ? t('liveNote') : next.ad ? t('adNote')
+        : rate === null ? t('waitingForVideo') : t(`source_${next.source}`);
+      for (const control of [slower, faster, input, slider]) control.disabled = !usable;
       for (const { speed, button } of presets) {
         button.disabled = !usable;
         button.setAttribute('aria-pressed', String(rate !== null && sameSpeed(rate, speed)));
       }
 
-      note.textContent = next.live ? t('liveNote') : next.ad ? t('adNote') : rate === null ? t('waitingForVideo') : '';
-      note.hidden = !note.textContent;
+      platformName.textContent = withSite('platformDefault', { platform: site });
+      showDefault(platformRow, platformValue, platformValue, platformDefault, next.source === 'platform');
+      creatorName.textContent = creator
+        ? creator.name || creator.id
+        : t(next.status === 'unknown' ? 'creatorUnknown' : 'identifying');
+      creatorLabel.title = creatorName.textContent;
+      showDefault(creatorRow, creatorValue, creatorText, rule, next.source === 'creator');
+      clear.hidden = rule === null;
 
-      const saved = usable && rule !== null && sameSpeed(rule, rate);
-      const speed = rate === null ? '' : formatSpeed(rate);
-      remember.textContent = saved ? t('remembered', { speed })
-        : rule !== null && usable ? t('update', { old: formatSpeed(rule), speed })
-          : t('remember', { speed });
-      remember.disabled = saved || !usable || !creator;
-      remember.classList.toggle('us-off', !saved);
-      remember.hidden = !usable;
-      undo.hidden = next.temporary === null;
-      forget.hidden = rule === null;
+      const isDefault = rate !== null && platformDefault !== null && sameSpeed(rate, platformDefault);
+      const speed = rate === null ? '' : formatSpeedFixed(rate);
+      setDefault.textContent = withSite('setPlatformDefault', { platform: site });
+      setDefault.title = withSite(isDefault ? 'isPlatformDefault' : 'setPlatformDefaultLabel', { speed, platform: site });
+      setDefault.setAttribute('aria-disabled', String(!usable || isDefault));
+      autoRemember.checked = next.autoRemember;
     },
   };
 }

@@ -33,7 +33,7 @@ const look = () => page.evaluate((yt) => {
     video: yt ? new URLSearchParams(location.search).get('v') : location.pathname.split('/')[2] + location.search.replace(/[?&](spm_id_from|trackid|vd_source)=[^&]*/g, ''),
     rate: player?.querySelector('video')?.playbackRate ?? null,
     source: chip?.getAttribute('aria-label')?.split(/，|, /)[1] ?? null,
-    creator: panel?.querySelector('.us-panel-name')?.textContent ?? null,
+    creator: panel?.querySelector('.us-default b')?.textContent ?? null,
     ad: !!player?.classList.contains('ad-showing'),
     blocked: yt ? player?.getPlayerResponse?.()?.playabilityStatus?.reason ?? null : null,
   };
@@ -61,8 +61,8 @@ function check(label, value) {
 }
 
 const names = youtube
-  ? { temporary: 'This video only', creator: 'Creator rule', none: "Player's own speed" }
-  : { temporary: '仅本视频', creator: '博主规则', none: '播放器原速' };
+  ? { temporary: 'This video only', creator: 'Creator speed', none: "Player's own speed" }
+  : { temporary: '仅本视频', creator: '博主倍速', none: '播放器原速' };
 const area = youtube ? '#movie_player' : '.bpx-player-container';
 const showControls = async () => {
   const box = await page.locator(area).boundingBox();
@@ -77,7 +77,13 @@ async function openPanel() {
   await page.locator(`${area} .us-chip`).click({ timeout: 8000 });
   await page.locator('.us-panel').waitFor();
 }
-const pick = (speed) => page.locator('.us-presets button', { hasText: new RegExp(`^${speed}×$`) }).click();
+const pick = (speed) => page.locator('.us-presets button', { hasText: new RegExp(`^${Number.isInteger(+speed) ? (+speed).toFixed(1) : speed}$`) }).click();
+const autoSave = page.locator('.us-check');
+const storedRule = async (key) => (await browser.rules())[key];
+const waitRule = async (key, speed) => {
+  for (let i = 0; i < 40 && await storedRule(key) !== speed; i++) await sleep(100);
+  return await storedRule(key) === speed;
+};
 
 try {
   if (scenario === 'bilibili') {
@@ -88,9 +94,20 @@ try {
     await pick('1.5');
     await until('preset is temporary', (s) => s.rate === 1.5 && s.source === names.temporary);
     check('nothing saved yet', Object.keys(await browser.rules()).length === 0);
-    await page.locator('.us-panel .us-primary').click();
-    await until('saved for the creator', (s) => s.source === names.creator);
-    check('rule stored by UID', (await browser.rules())['bilibili:486906719'] === 1.5);
+    await autoSave.check();
+    await until('checking saves for the creator', (s) => s.source === names.creator);
+    check('rule stored by UID', await waitRule('bilibili:486906719', 1.5));
+    // Drag the slider: the speed follows, the end position is saved
+    const track = await page.locator('.us-slider').boundingBox();
+    await page.mouse.move(track.x + track.width / 2, track.y + track.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(track.x + track.width * 0.8, track.y + track.height / 2, { steps: 8 });
+    const dragged = await until('player follows the slider', (s) => s.rate > 2 && s.rate < 3);
+    check('not saved while dragging', await storedRule('bilibili:486906719') === 1.5);
+    await page.mouse.up();
+    check('saved on release', await waitRule('bilibili:486906719', dragged.rate));
+    await pick('1.5');
+    check('checked: preset saved', await waitRule('bilibili:486906719', 1.5));
     await page.keyboard.press('Escape');
     check('Escape closes the panel', await page.locator('.us-popover').isHidden());
 
@@ -100,6 +117,8 @@ try {
     await until('new creator identified, still 1×', (s) => s.creator && s.creator !== first.creator && !s.creator.includes('…') && s.rate === 1);
     await sleep(3000);
     await until('stays 1×', (s) => s.rate === 1, 100);
+    check('switching while checked saved nothing', Object.keys(await browser.rules()).length === 1);
+    await autoSave.uncheck();
 
     await page.goBack();
     await until('back to the first creator: rule applied', (s) => s.video === first.video && s.rate === 1.5 && s.source === names.creator, 15_000);
@@ -127,8 +146,9 @@ try {
     await openPanel();
     const first = await until('creator identified', (s) => s.creator && !s.creator.includes('…'));
     await pick('2');
-    await page.locator('.us-panel .us-primary').click();
+    await autoSave.check();
     await until('rule saved', (s) => s.source === names.creator && s.rate === 2);
+    await autoSave.uncheck();
     await pick('1.25');
     await until('temporary change on top', (s) => s.rate === 1.25 && s.source === names.temporary);
     await sleep(2500); // until the page's own scripts are running
@@ -147,26 +167,34 @@ try {
     await openPanel();
     await page.screenshot({ path: `${shots}/youtube-${build}-panel.png` });
     const first = await until('creator identified', (s) => s.creator === 'Rick Astley');
-    await pick('1.75');
-    await until('preset is temporary', (s) => s.rate === 1.75 && s.source === names.temporary);
+    await pick('1.5');
+    await until('preset is temporary', (s) => s.rate === 1.5 && s.source === names.temporary);
     check('nothing saved yet', Object.keys(await browser.rules()).length === 0);
-    await page.locator('.us-panel .us-primary').click();
-    await until('saved for the creator', (s) => s.source === names.creator);
-    check('rule stored by Channel ID', (await browser.rules())['youtube:UCuAXFkgsw1L7xaCfnd5JJOw'] === 1.75);
+    await autoSave.check();
+    await until('checking saves for the creator', (s) => s.source === names.creator);
+    check('rule stored by Channel ID', await waitRule('youtube:UCuAXFkgsw1L7xaCfnd5JJOw', 1.5));
     await page.keyboard.press('Escape');
     check('Escape closes the panel', await page.locator('.us-popover').isHidden());
+    await page.locator('ytd-watch-metadata h1').waitFor({ timeout: 20_000 });
+    await page.keyboard.press('Shift+<');
+    check('checked: site shortcut saved', await waitRule('youtube:UCuAXFkgsw1L7xaCfnd5JJOw', 1.25));
+    await page.keyboard.press('Shift+>');
+    check('checked: and back', await waitRule('youtube:UCuAXFkgsw1L7xaCfnd5JJOw', 1.5));
+    await openPanel();
+    await autoSave.uncheck();
+    await page.keyboard.press('Escape');
 
     await sleep(5500);
     await page.keyboard.press('Shift+<');
-    await until('site shortcut is temporary', (s) => s.rate === 1.5 && s.source === names.temporary);
-    check('rule unchanged', (await browser.rules())['youtube:UCuAXFkgsw1L7xaCfnd5JJOw'] === 1.75);
+    await until('site shortcut is temporary', (s) => s.rate === 1.25 && s.source === names.temporary);
+    check('rule unchanged', (await browser.rules())['youtube:UCuAXFkgsw1L7xaCfnd5JJOw'] === 1.5);
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('ytd-watch-metadata h1').waitFor({ timeout: 20_000 });
-    await until('rule applied after a reload', (s) => s.rate === 1.75 && s.source === names.creator);
+    await until('rule applied after a reload', (s) => s.rate === 1.5 && s.source === names.creator);
     await page.keyboard.press('Shift+<');
     await sleep(1500);
-    await until('site shortcut right after loading is respected', (s) => s.rate === 1.5 && s.source === names.temporary, 100);
+    await until('site shortcut right after loading is respected', (s) => s.rate === 1.25 && s.source === names.temporary, 100);
 
     const next = page.locator('#related a[href^="/watch"]:visible').filter({ hasNotText: /Rick Astley|Mix/ }).filter({ hasText: /\w/ }).first();
     await next.click();
@@ -177,7 +205,7 @@ try {
     if (second.blocked) log('LIMIT', `YouTube refused the second video: ${second.blocked}`);
     await until('no rule for this creator: 1×', (s) => s.rate === 1, 1000);
     await page.goBack();
-    const back = await until('back to the first creator: rule applied', (s) => s.blocked || (s.video === first.video && s.rate === 1.75 && s.source === names.creator), 15_000);
+    const back = await until('back to the first creator: rule applied', (s) => s.blocked || (s.video === first.video && s.rate === 1.5 && s.source === names.creator), 15_000);
     if (back.blocked) log('LIMIT', `YouTube refused to play again: ${back.blocked}`);
   }
 } catch (error) {

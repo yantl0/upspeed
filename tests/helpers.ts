@@ -74,5 +74,13 @@ export async function setup(options: { rules?: [Creator, number][]; defaults?: P
       this.siteSets(rate);
     },
     reload() { engine.onMediaLoad(element); },
+    /** The browser starts loading other media: the rate falls back to 1. */
+    empty() {
+      engine.onMediaLoad(element, true);
+      video.readyState = 0;
+      this.siteSets(1);
+    },
+    /** Lets pending storage writes finish. */
+    settle: () => new Promise((resolve) => setTimeout(resolve)),
   };
 }

@@ -110,7 +110,7 @@ try {
   await page.locator('.us-rule .us-edit').first().click();
   await page.locator('.us-rule-edit .us-num').fill('2.25');
   await page.keyboard.press('Enter');
-  await page.locator('.us-rule-speed', { hasText: '2.25×' }).waitFor({ timeout: 3000 });
+  await page.locator('.us-rule-speed', { hasText: '2.25x' }).waitFor({ timeout: 3000 });
   await page.locator('.us-rule-actions button:not(.us-edit)').first().click();
   await page.locator('.us-toast button').click();
   await sleep(300);
@@ -153,15 +153,33 @@ try {
   popup = await openPopup();
   const clickIn = async (selector) => { await popup.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`); await sleep(400); };
   const rate = () => page.evaluate(() => document.querySelector('.bpx-player-container video').playbackRate);
-  await clickIn('.us-presets button:nth-child(4)');
+  await clickIn('.us-preset:nth-child(3) button');
   check('popup changes the player', await rate() === 1.5);
+  await clickIn('.us-panel-actions button');
+  await clickIn('.us-preset:nth-child(4) button');
+  check('unchecked: nothing saved', Object.keys(await browser.rules()).length === 0);
   await popup.shoot('popup');
-  await clickIn('.us-primary');
-  check('popup saves the rule', (await browser.rules())['bilibili:486906719'] === 1.5);
+  await clickIn('.us-check');
+  check('checking saves the rule', (await browser.rules())['bilibili:486906719'] === 2);
+  await popup.shoot('popup-auto');
+  await clickIn('.us-check');
   await popup.evaluate("{ const i = document.querySelector('.us-speed-input'); i.value = '1.33'; i.dispatchEvent(new Event('change')); }");
   await sleep(400);
-  check('exact speed', await rate() === 1.33 && (await browser.rules())['bilibili:486906719'] === 1.5);
-  await popup.shoot('popup-rule');
+  check('exact speed, rule and default kept', await rate() === 1.33 && (await browser.rules())['bilibili:486906719'] === 2
+    && (await worker.evaluate(() => chrome.storage.local.get('upspeed:defaults')))['upspeed:defaults'].bilibili === 1.5);
+  await clickIn('.us-clear');
+  check('clearing falls back to the platform default', await rate() === 1.5 && Object.keys(await browser.rules()).length === 0);
+  void popup.close();
+
+  // The same panel inside the player
+  const player = page.locator('.bpx-player-container');
+  await page.addLocatorHandler(page.locator('.bili-mini-close-icon'), (close) => close.click()); // sign-in dialog
+  await player.locator('.us-chip').click();
+  await page.locator('.us-preset button').nth(3).click();
+  await page.locator('.us-check').check();
+  await sleep(400);
+  await page.addStyleTag({ content: '.bpx-player-container > * > * > :not([data-upspeed]) { visibility: hidden }' }); // no video frames in the picture
+  await page.locator('.us-popover').screenshot({ path: `${out}/in-page-${lang}.png` });
 } catch (error) {
   failed++;
   console.log(`[${lang}] FAIL ${error.message.split('\n').slice(0, 3).join(' | ')}`);
