@@ -1,0 +1,77 @@
+import { SpeedEngine } from '../src/core/engine';
+import type { Creator, Defaults } from '../src/core/model';
+import { type KeyValueBackend, Store } from '../src/core/store';
+import type { PageState, PlatformAdapter } from '../src/platforms/adapter';
+
+export function memoryBackend(initial: Record<string, unknown> = {}) {
+  const data = new Map(Object.entries(structuredClone(initial)));
+  const listeners: (() => void)[] = [];
+  const backend: KeyValueBackend = {
+    getAll: async () => structuredClone(Object.fromEntries(data)),
+    set: async (entries) => { for (const [k, v] of Object.entries(entries)) data.set(k, structuredClone(v)); },
+    remove: async (keys) => { for (const key of keys) data.delete(key); },
+    onChange: (listener) => { listeners.push(listener); },
+  };
+  return { backend, data, notify: () => listeners.forEach((listener) => listener()) };
+}
+
+export const ALICE: Creator = { platform: 'youtube', id: `UC${'a'.repeat(22)}`, name: 'Alice' };
+export const BOB: Creator = { platform: 'youtube', id: `UC${'b'.repeat(22)}`, name: 'Bob' };
+
+/** A player that behaves like the real sites: the rate survives navigation, and changes raise events. */
+export async function setup(options: { rules?: [Creator, number][]; defaults?: Partial<Defaults>; autoRemember?: boolean } = {}) {
+  let time = 1_000_000;
+  const now = () => time;
+  const store = new Store(memoryBackend().backend, now);
+  await store.init();
+  for (const [creator, speed] of options.rules ?? []) await store.saveRule(creator, speed);
+  await store.setDefaults({ global: null, youtube: null, bilibili: null, ...options.defaults });
+  await store.setSettings({ autoRemember: options.autoRemember ?? false });
+
+  const video = { playbackRate: 1, readyState: 4, duration: 600 };
+  const element = video as unknown as HTMLVideoElement;
+  const page: PageState = { videoKey: null, creator: null, switching: false, live: false };
+  const env = { ad: false, writes: [] as number[] };
+  const adapter: PlatformAdapter = {
+    platform: 'youtube',
+    readPage: () => ({ ...page }),
+    getVideo: () => element,
+    isAd: () => env.ad,
+    setRate: (_video, rate) => { env.writes.push(rate); video.playbackRate = rate; },
+    isSpeedInput: (event) => event.type === 'speed-menu',
+    isHoldInput: (event) => event.type === 'hold',
+    getControlBar: () => null,
+    getPlayer: () => null,
+  };
+  const engine = new SpeedEngine(adapter, store, now);
+
+  return {
+    engine, store, video, page, env,
+    wait(ms: number) {
+      for (let passed = 0; passed < ms; passed += 500) { time += Math.min(500, ms - passed); engine.tick(); }
+    },
+    /** The address changes; the player and its data still belong to the old video. */
+    navigate(videoKey: string | null) {
+      Object.assign(page, { videoKey, creator: null, switching: true, live: false });
+      engine.tick();
+    },
+    identify(creator: Creator, live = false) {
+      Object.assign(page, { creator, switching: false, live });
+      engine.tick();
+    },
+    open(videoKey: string, creator: Creator, live = false) {
+      this.navigate(videoKey);
+      this.identify(creator, live);
+    },
+    /** The rate changes without us, e.g. by the site's own code. */
+    siteSets(rate: number) {
+      video.playbackRate = rate;
+      engine.onRateChange(element);
+    },
+    userSets(rate: number) {
+      engine.onInput(new Event('speed-menu'));
+      this.siteSets(rate);
+    },
+    reload() { engine.onMediaLoad(element); },
+  };
+}
