@@ -1,6 +1,5 @@
-import { cleanName, isCreatorId } from '../core/model';
 import { sameSpeed } from '../core/speed';
-import { type PageBridge, type PlatformAdapter, NO_PAGE } from './adapter';
+import { type PageBridge, type PlatformAdapter, NO_PAGE, pageFrom } from './adapter';
 
 const PLAYER = '.bpx-player-container';
 
@@ -23,12 +22,7 @@ export function createBilibiliAdapter(bridge: PageBridge): PlatformAdapter {
       const facts = bridge.read();
       const videoKey = address.bvid ?? facts?.videoId;
       if (!videoKey) return NO_PAGE;
-      if (!facts?.videoId) return { ...NO_PAGE, videoKey };
-      if (facts.videoId !== videoKey) return { ...NO_PAGE, videoKey, switching: true };
-      const creator = isCreatorId('bilibili', facts.creatorId)
-        ? { platform: 'bilibili' as const, id: facts.creatorId, name: cleanName(facts.creatorName) }
-        : null;
-      return { videoKey, creator, switching: false, live: false };
+      return pageFrom('bilibili', videoKey, facts);
     },
     getVideo: () => getPlayer()?.querySelector('video') ?? null,
     isAd: () => false,

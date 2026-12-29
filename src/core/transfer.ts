@@ -1,6 +1,6 @@
 import {
   type AppData, type Defaults, type Rule,
-  EMPTY_DEFAULTS, cleanName, creatorKey, isCreatorId, isPlatform,
+  DEFAULT_KEYS, EMPTY_DEFAULTS, cleanName, creatorKey, handleOf, isCreatorId, isPlatform,
 } from './model';
 import { parseSpeed } from './speed';
 
@@ -72,13 +72,14 @@ function parseCurrent(json: Json, now: number): ImportResult {
     if (speed === null) return skip('speed');
     const time = entry.updatedAt;
     const updatedAt = typeof time === 'number' && time >= 0 && time <= now ? time : now;
-    const rule = { platform: entry.platform, id: entry.id, name: cleanName(entry.name), speed, updatedAt };
+    const { platform, id } = entry;
+    const rule: Rule = { platform, id, name: cleanName(entry.name), ...handleOf(platform, entry.handle), speed, updatedAt };
     rules.set(creatorKey(rule), rule);
   });
 
   const defaults: Defaults = { ...EMPTY_DEFAULTS };
   if (json.defaults !== undefined && !isRecord(json.defaults)) return { ok: false, problem: 'wrong-format' };
-  for (const key of ['global', 'youtube', 'bilibili'] as const) {
+  for (const key of DEFAULT_KEYS) {
     const value = (json.defaults as Json | undefined)?.[key];
     if (value === undefined || value === null) continue;
     const speed = parseSpeed(value);

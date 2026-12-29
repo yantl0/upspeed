@@ -6,6 +6,9 @@ const en = {
   appName: 'UpSpeed',
   youtube: 'YouTube',
   bilibili: 'Bilibili',
+  tiktok: 'TikTok',
+  acfun: 'AcFun',
+  twitch: 'Twitch',
 
   // Panel (popup and in-page)
   slower: 'Slower',
@@ -37,7 +40,7 @@ const en = {
 
   // Popup empty states
   emptyTitle: 'No video on this page',
-  emptyBody: 'Open a video on YouTube or Bilibili to set its speed here.',
+  emptyBody: 'Open a video on YouTube, Bilibili, TikTok, AcFun or Twitch to set its speed here.',
   reloadTitle: 'Reload this page',
   reloadBody: 'This tab was opened before UpSpeed was installed or updated.',
   reload: 'Reload page',
@@ -70,14 +73,14 @@ const en = {
   undo: 'Undo',
 
   addTitle: 'Add a creator',
-  addLink: 'Channel, uploader or video link',
-  addPlaceholder: 'youtube.com/@… or space.bilibili.com/…',
+  addLink: 'Link to a creator or video',
+  addPlaceholder: 'youtube.com/@…, space.bilibili.com/…, tiktok.com/@…',
   add: 'Add',
   adding: 'Looking up…',
   added: 'Saved {speed} for {name}.',
-  addUnsupported: 'This is not a YouTube channel, Bilibili uploader or video link.',
-  addShortLink: 'Open the b23.tv link in your browser first, then paste the full address.',
-  addLookupFailed: 'Could not read the creator from this link. Check it, or paste the channel or uploader page instead.',
+  addUnsupported: 'This is not a link to a creator or video on a supported site.',
+  addShortLink: 'Open this short link in your browser first, then paste the full address.',
+  addLookupFailed: 'Could not read the creator from this link. Check it, or paste the creator’s page instead.',
   invalidSpeed: 'Enter a speed from 0.1 to 16.',
 
   defaultsTitle: 'Default speeds',
@@ -128,6 +131,9 @@ const zh: Record<MessageKey, string> = {
   appName: '博主倍速',
   youtube: 'YouTube',
   bilibili: '哔哩哔哩',
+  tiktok: 'TikTok',
+  acfun: 'AcFun',
+  twitch: 'Twitch',
 
   slower: '减速',
   faster: '加速',
@@ -157,7 +163,7 @@ const zh: Record<MessageKey, string> = {
   waitingForVideo: '正在等待视频…',
 
   emptyTitle: '当前页面没有视频',
-  emptyBody: '打开 YouTube 或哔哩哔哩的视频，就可以在这里调整倍速。',
+  emptyBody: '打开 YouTube、哔哩哔哩、TikTok、AcFun 或 Twitch 的视频，就可以在这里调整倍速。',
   reloadTitle: '请刷新页面',
   reloadBody: '这个标签页是在安装或更新博主倍速之前打开的。',
   reload: '刷新页面',
@@ -189,14 +195,14 @@ const zh: Record<MessageKey, string> = {
   undo: '撤销',
 
   addTitle: '添加博主',
-  addLink: '频道、UP 主或视频链接',
-  addPlaceholder: 'youtube.com/@… 或 space.bilibili.com/…',
+  addLink: '博主主页或视频链接',
+  addPlaceholder: 'youtube.com/@…、space.bilibili.com/…、tiktok.com/@…',
   add: '添加',
   adding: '正在查找…',
   added: '已为 {name} 保存 {speed}。',
-  addUnsupported: '这不是 YouTube 频道、B 站 UP 主或视频的链接。',
-  addShortLink: '请先在浏览器中打开 b23.tv 短链接，再粘贴完整网址。',
-  addLookupFailed: '无法从这个链接读取博主。请检查链接，或改用频道 / UP 主主页的链接。',
+  addUnsupported: '这不是受支持网站的博主主页或视频链接。',
+  addShortLink: '请先在浏览器中打开这个短链接，再粘贴完整网址。',
+  addLookupFailed: '无法从这个链接读取博主。请检查链接，或改用博主主页的链接。',
   invalidSpeed: '请输入 0.1 到 16 之间的倍速。',
 
   defaultsTitle: '默认倍速',

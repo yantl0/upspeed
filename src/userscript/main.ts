@@ -27,10 +27,10 @@ const gmBackend: KeyValueBackend = {
   },
 };
 
-const fetchText: FetchText = (url) => new Promise((resolve, reject) => {
+const fetchText: FetchText = ({ url, post }) => new Promise((resolve, reject) => {
   const fail = () => reject(new Error('Request failed'));
   GM_xmlhttpRequest({
-    method: 'GET', url, anonymous: true, timeout: 15_000,
+    method: post ? 'POST' : 'GET', url, headers: post?.headers, data: post?.body, anonymous: true, timeout: 15_000,
     onload: (response) => (response.status === 200 ? resolve(response.responseText) : fail()),
     onerror: fail, ontimeout: fail, onabort: fail,
   });

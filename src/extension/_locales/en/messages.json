@@ -1,5 +1,5 @@
 {
   "name": { "message": "UpSpeed – playback speed per creator" },
   "shortName": { "message": "UpSpeed" },
-  "description": { "message": "Remembers the playback speed you like for each creator on YouTube and Bilibili. Local only, no tracking." }
+  "description": { "message": "Remembers the playback speed you like per creator on YouTube, Bilibili, TikTok, AcFun and Twitch. Local only, no tracking." }
 }

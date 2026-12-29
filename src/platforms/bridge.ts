@@ -40,7 +40,9 @@ export const bridgeClient: PageBridge = {
       videoId: String(value.videoId ?? ''),
       creatorId: String(value.creatorId ?? ''),
       creatorName: String(value.creatorName ?? ''),
+      ...(value.creatorHandle && { creatorHandle: String(value.creatorHandle) }),
       live: value.live === true,
+      ...(value.ad === true && { ad: true }),
     };
   },
   setRate: (rate) => call({ type: 'setRate', rate }) === true,

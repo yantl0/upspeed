@@ -1,6 +1,5 @@
-import { cleanName, isCreatorId } from '../core/model';
 import { sameSpeed } from '../core/speed';
-import { type PageBridge, type PlatformAdapter, NO_PAGE } from './adapter';
+import { type PageBridge, type PlatformAdapter, NO_PAGE, pageFrom } from './adapter';
 
 const PLAYER = '#movie_player';
 
@@ -18,12 +17,7 @@ export function createYouTubeAdapter(bridge: PageBridge): PlatformAdapter {
       const facts = bridge.read();
       const videoKey = urlId ?? facts?.videoId;
       if (!videoKey) return NO_PAGE;
-      if (!facts?.videoId) return { ...NO_PAGE, videoKey };
-      if (facts.videoId !== videoKey) return { ...NO_PAGE, videoKey, switching: true };
-      const creator = isCreatorId('youtube', facts.creatorId)
-        ? { platform: 'youtube' as const, id: facts.creatorId, name: cleanName(facts.creatorName) }
-        : null;
-      return { videoKey, creator, switching: false, live: facts.live };
+      return pageFrom('youtube', videoKey, facts);
     },
     getVideo: () => getPlayer()?.querySelector<HTMLVideoElement>('video.html5-main-video')
       ?? getPlayer()?.querySelector('video') ?? null,

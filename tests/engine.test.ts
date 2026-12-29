@@ -451,12 +451,60 @@ describe('auto-save is on by default, so only the user’s own changes may be sa
   });
 });
 
+describe('feeds with several videos on the page', () => {
+  /** Swiping: another <video> becomes the current one and brings its own creator. */
+  const swipe = (s: Awaited<ReturnType<typeof setup>>, key: string, creator: typeof ALICE | null) => {
+    const old = s.replaceVideo();
+    Object.assign(s.page, { videoKey: key, creator, switching: false });
+    s.engine.tick();
+    return old;
+  };
+
+  it('sets only the current video and puts the previous one back', async () => {
+    const s = await setup({ feed: true, rules: [[ALICE, 2], [BOB, 1.25]] });
+    s.open('a1', ALICE);
+    expect(s.video.playbackRate).toBe(2);
+    const first = swipe(s, 'b1', BOB);
+    expect(s.video.playbackRate).toBe(1.25);
+    expect(first.playbackRate).toBe(1);
+    const second = swipe(s, 'c1', { ...BOB, id: `UC${'c'.repeat(22)}` });
+    expect(s.video.playbackRate).toBe(1);
+    expect(second.playbackRate).toBe(1);
+  });
+
+  it('never writes the next creator’s speed to the previous video', async () => {
+    const s = await setup({ feed: true, rules: [[BOB, 3]] });
+    s.open('a1', ALICE);
+    const old = swipe(s, 'b1', BOB);
+    expect(old.playbackRate).toBe(1);
+    expect(s.video.playbackRate).toBe(3);
+  });
+
+  it('saves for the creator on screen, and nothing just by swiping', async () => {
+    const s = await setup({ feed: true, autoRemember: 'default' });
+    const saved = () => [...s.store.data.rules.values()].map((rule) => [rule.name, rule.speed]);
+    s.open('a1', ALICE);
+    s.userSets(1.5);
+    const old = swipe(s, 'b1', BOB); // before the change was saved
+    s.engine.onRateChange(old); // late event from the video that is gone
+    s.siteSets(1.5); // the site applies the last chosen speed to the next video
+    s.wait(4000);
+    await s.settle();
+    expect(saved()).toEqual([['Alice', 1.5]]);
+    swipe(s, 'x1', null); // no data for this one yet
+    await s.pick(2);
+    s.wait(3000);
+    await s.settle();
+    expect(saved()).toEqual([['Alice', 1.5]]);
+  });
+});
+
 describe('platform default button', () => {
   it('takes the current speed and leaves creator rules alone', async () => {
     const s = await setup({ rules: [[ALICE, 2]], defaults: { global: 1.1 }, autoRemember: true });
     s.open('a1', ALICE);
     await s.engine.setPlatformDefault();
-    expect(s.store.data.defaults).toEqual({ global: 1.1, youtube: 2, bilibili: null });
+    expect(s.store.data.defaults).toMatchObject({ global: 1.1, youtube: 2, bilibili: null });
     expect(s.store.getRule(ALICE)?.speed).toBe(2);
     s.open('b1', BOB);
     expect(s.engine.state).toMatchObject({ rate: 2, source: 'platform', platformDefault: 2, rule: null });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { EMPTY_DEFAULTS } from '../src/core/model';
 import { parseSpeed, parseSpeedText, resolveSpeed, stepSpeed } from '../src/core/speed';
 
-const defaults = { global: 1.1, youtube: 1.2, bilibili: null };
+const defaults = { ...EMPTY_DEFAULTS, global: 1.1, youtube: 1.2 };
 
 describe('speed precedence', () => {
   it('goes temporary > creator > platform > global > leave alone', () => {
@@ -11,7 +12,7 @@ describe('speed precedence', () => {
     expect(resolveSpeed({ ...base, temporary: null, rule: null })).toEqual({ speed: 1.2, source: 'platform' });
     expect(resolveSpeed({ ...base, platform: 'bilibili', temporary: null, rule: null })).toEqual({ speed: 1.1, source: 'global' });
     expect(resolveSpeed({
-      platform: 'youtube', temporary: null, rule: null, defaults: { global: null, youtube: null, bilibili: 3 },
+      platform: 'youtube', temporary: null, rule: null, defaults: { ...EMPTY_DEFAULTS, bilibili: 3 },
     })).toEqual({ speed: null, source: 'none' });
   });
 });

@@ -8,7 +8,7 @@ declare function GM_addValueChangeListener(
 ): unknown;
 declare function GM_registerMenuCommand(name: string, run: () => void): unknown;
 declare function GM_xmlhttpRequest(details: {
-  method: 'GET'; url: string; anonymous?: boolean; timeout?: number;
+  method: 'GET' | 'POST'; url: string; headers?: Record<string, string> | undefined; data?: string | undefined; anonymous?: boolean; timeout?: number;
   onload(response: { status: number; responseText: string }): void;
   onerror(): void; ontimeout(): void; onabort(): void;
 }): unknown;

@@ -160,7 +160,7 @@ export function createPanel(t: Translate, actions: PanelActions): Panel {
       platformName.textContent = withSite('platformDefault', { platform: site });
       showDefault(platformRow, platformValue, platformValue, platformDefault, next.source === 'platform');
       creatorName.textContent = creator
-        ? creator.name || creator.id
+        ? creator.name || creator.handle || creator.id
         : t(next.status === 'unknown' ? 'creatorUnknown' : 'identifying');
       creatorLabel.title = creatorName.textContent;
       showDefault(creatorRow, creatorValue, creatorText, rule, next.source === 'creator');

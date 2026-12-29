@@ -1,7 +1,7 @@
 import type { EngineState } from '../core/engine';
 import { createTranslate, pickLanguage } from '../core/i18n';
 import { Store } from '../core/store';
-import { platformOf } from '../platforms';
+import { platformOf, runsOn } from '../platforms';
 import { h, icon } from '../ui/dom';
 import { type Panel, createPanel } from '../ui/panel';
 import { STYLES } from '../ui/styles';
@@ -33,7 +33,7 @@ async function main(): Promise<void> {
       h('button', { class: `us-btn${reload ? ' us-plain' : ''}`, type: 'button', onclick: openManager }, icon('list'), t('manageRules'))));
   };
 
-  // The URL is only visible for the two sites we have host access to; that is all we need.
+  // The URL is only visible for the sites we have host access to; that is all we need.
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const url = tab?.url ? new URL(tab.url) : null;
   if (!tab?.id || !url || !platformOf(url.hostname)) return showEmpty();
@@ -43,9 +43,7 @@ async function main(): Promise<void> {
   const send = (command: Command) => port.postMessage(command);
   port.onDisconnect.addListener(() => {
     void chrome.runtime.lastError; // "Receiving end does not exist" is an expected answer
-    // On Bilibili the content script only runs on player pages, so its absence elsewhere is normal.
-    const isPlayerPage = url.hostname === 'www.youtube.com' || /^\/(video|list)\//.test(url.pathname);
-    showEmpty(tab, isPlayerPage);
+    showEmpty(tab, runsOn(url)); // on some sites the content script only runs on player pages
   });
   port.onMessage.addListener((state: EngineState) => {
     if (state.status === 'idle') {

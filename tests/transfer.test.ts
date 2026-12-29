@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EMPTY_DEFAULTS, creatorUrl } from '../src/core/model';
 import { Store } from '../src/core/store';
 import { exportJson, parseImport } from '../src/core/transfer';
 import { ALICE, BOB, memoryBackend } from './helpers';
@@ -19,8 +20,10 @@ async function storeWith(...rules: [typeof ALICE, number][]) {
 
 describe('export and import', () => {
   it('round-trips', async () => {
-    const store = await storeWith([ALICE, 1.5], [{ platform: 'bilibili', id: '123', name: '某某' }, 2]);
-    await store.setDefaults({ global: 1.25, youtube: null, bilibili: 1.75 });
+    const store = await storeWith([ALICE, 1.5], [{ platform: 'bilibili', id: '123', name: '某某' }, 2],
+      [{ platform: 'tiktok', id: '7126105719997088769', name: 'タマ' }, 1.25], [{ platform: 'acfun', id: '13930978', name: '橘猫子' }, 1.5],
+      [{ platform: 'twitch', id: '1152740752', name: 'Rainey', handle: 'raineyspring' }, 3]);
+    await store.setDefaults({ ...EMPTY_DEFAULTS, global: 1.25, bilibili: 1.75, twitch: 1.5 });
     const result = preview(exportJson(store.data));
     expect(result.skipped).toEqual([]);
     expect(result.defaults).toEqual(store.data.defaults);
@@ -47,26 +50,68 @@ describe('export and import', () => {
     }));
     expect(result.rules).toHaveLength(1);
     expect(result.skipped.map((entry) => entry.problem)).toEqual(['shape', 'platform', 'platform', 'id', 'id', 'speed', 'speed', 'speed']);
-    expect(result.defaults).toEqual({ global: null, youtube: 2, bilibili: null });
+    expect(result.defaults).toEqual({ ...EMPTY_DEFAULTS, youtube: 2 });
   });
 
   it('merges: the file wins per creator, the rest stays', async () => {
     const store = await storeWith([ALICE, 3], [BOB, 2]);
-    await store.setDefaults({ global: 1.1, youtube: 1.2, bilibili: null });
+    await store.setDefaults({ ...EMPTY_DEFAULTS, global: 1.1, youtube: 1.2, tiktok: 1.3 });
     const { rules, defaults } = preview(file({ defaults: { youtube: 1.75 } }));
     await store.importRules(rules, defaults, 'merge');
     expect(store.getRule(ALICE)?.speed).toBe(1.5);
     expect(store.getRule(BOB)?.speed).toBe(2);
-    expect(store.data.defaults).toEqual({ global: 1.1, youtube: 1.75, bilibili: null });
+    expect(store.data.defaults).toEqual({ ...EMPTY_DEFAULTS, global: 1.1, youtube: 1.75, tiktok: 1.3 });
   });
 
   it('replaces everything', async () => {
     const store = await storeWith([ALICE, 3], [BOB, 2]);
-    await store.setDefaults({ global: 1.1, youtube: null, bilibili: null });
+    await store.setDefaults({ ...EMPTY_DEFAULTS, global: 1.1 });
     const { rules, defaults } = preview(file());
     await store.importRules(rules, defaults, 'replace');
     expect([...store.data.rules.values()].map((r) => [r.id, r.speed])).toEqual([[ALICE.id, 1.5]]);
     expect(store.data.defaults.global).toBeNull();
+  });
+});
+
+describe('data from version 0.1', () => {
+  it('imports its files unchanged and leaves the new platforms alone', async () => {
+    const old = JSON.stringify({
+      format: 'upspeed', version: 1, exportedAt: '2026-12-01T00:00:00.000Z',
+      defaults: { global: 1.25, youtube: null, bilibili: 1.5 },
+      rules: [rule(), { platform: 'bilibili', id: '486906719', name: '索尼音乐中国', speed: 2, updatedAt: 1 }],
+    });
+    const { rules, defaults, skipped } = preview(old);
+    expect(skipped).toEqual([]);
+    const store = await storeWith();
+    await store.setDefaults({ ...EMPTY_DEFAULTS, tiktok: 1.75 });
+    await store.importRules(rules, defaults, 'merge');
+    expect(store.data.rules.size).toBe(2);
+    expect(store.data.defaults).toEqual({ ...EMPTY_DEFAULTS, global: 1.25, bilibili: 1.5, tiktok: 1.75 });
+  });
+
+  it('reads its storage', async () => {
+    const { backend } = memoryBackend({
+      [`upspeed:rule:youtube:${ALICE.id}`]: rule(), 'upspeed:defaults': { global: null, youtube: 1.5, bilibili: 2 },
+      'upspeed:settings': { autoRemember: true, showInPage: false, language: 'en' },
+    });
+    const store = new Store(backend);
+    await store.init();
+    expect(store.getRule(ALICE)?.speed).toBe(1.5);
+    expect(store.data.defaults).toEqual({ ...EMPTY_DEFAULTS, youtube: 1.5, bilibili: 2 });
+    expect(store.data.settings).toEqual({ autoRemember: true, showInPage: false, language: 'en' });
+  });
+});
+
+describe('addresses of creators', () => {
+  it('leads to the creator on every platform, and drops handles that could lead elsewhere', () => {
+    expect(creatorUrl({ platform: 'tiktok', id: '7' })).toBe('https://www.tiktok.com/share/user/7');
+    expect(creatorUrl({ platform: 'acfun', id: '7' })).toBe('https://www.acfun.cn/u/7');
+    expect(creatorUrl({ platform: 'twitch', id: '7', handle: 'abc' })).toBe('https://www.twitch.tv/abc');
+    expect(creatorUrl({ platform: 'twitch', id: '7' })).toBeNull();
+    const twitch = (handle: unknown) => preview(file({ rules: [rule({ platform: 'twitch', id: '7', handle })] })).rules[0]?.handle;
+    expect(twitch('Abc')).toBe('abc');
+    for (const bad of ['../x', 'a/b', '', 5, 'x'.repeat(40)]) expect(twitch(bad)).toBeUndefined();
+    expect(preview(file({ rules: [rule({ handle: 'abc' })] })).rules[0]).not.toHaveProperty('handle');
   });
 });
 
@@ -75,7 +120,7 @@ describe('older script data', () => {
     const result = preview(JSON.stringify({ globalSpeed: 1.5, channelSpeeds: { [ALICE.id]: { name: 'Alice', speed: 2 }, bad: { name: 'X', speed: 2 } } }));
     expect(result.format).toBe('legacy');
     expect(result.rules).toEqual([{ ...ALICE, speed: 2, updatedAt: 1000 }]);
-    expect(result.defaults).toEqual({ global: null, youtube: 1.5, bilibili: null });
+    expect(result.defaults).toEqual({ ...EMPTY_DEFAULTS, youtube: 1.5 });
     expect(result.skipped).toEqual([{ label: 'X', problem: 'id' }]);
   });
 

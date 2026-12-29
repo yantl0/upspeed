@@ -84,6 +84,8 @@ export function mountInPageControl(options: {
   function toggle(next = !open): void {
     open = next;
     chip.setAttribute('aria-expanded', String(open));
+    // A hidden field would keep swallowing keys that are meant for the site.
+    if (!open) (panelHost.root.activeElement as HTMLElement | null)?.blur();
     panelHost.host.style.display = open ? 'block' : 'none';
     if (open) {
       place();
@@ -96,9 +98,13 @@ export function mountInPageControl(options: {
     const bar = adapter.getControlBar();
     if (!player || !bar) return;
     const frame = player.getBoundingClientRect();
-    const bottom = Math.max(12, frame.bottom - bar.getBoundingClientRect().top + 12);
-    panelHost.host.style.bottom = `${bottom}px`;
-    popover.style.maxHeight = `${Math.max(120, frame.height - bottom - 12)}px`;
+    const buttons = bar.getBoundingClientRect();
+    // Next to the bar, on the side with more room: above a bar at the bottom, below one at the top.
+    const above = buttons.top - frame.top >= frame.bottom - buttons.bottom;
+    const offset = Math.max(12, (above ? frame.bottom - buttons.top : buttons.bottom - frame.top) + 12);
+    panelHost.host.style.bottom = above ? `${offset}px` : 'auto';
+    panelHost.host.style.top = above ? 'auto' : `${offset}px`;
+    popover.style.maxHeight = `${Math.max(120, frame.height - offset - 12)}px`;
   }
 
   function render(): void {

@@ -1,6 +1,6 @@
 import {
   type AppData, type Creator, type Defaults, type Rule, type Settings,
-  DEFAULT_SETTINGS, EMPTY_DEFAULTS, cleanName, creatorKey, isCreatorId, isPlatform,
+  DEFAULT_SETTINGS, EMPTY_DEFAULTS, cleanName, creatorKey, handleOf, isCreatorId, isPlatform, mapDefaults,
 } from './model';
 import { parseSpeed } from './speed';
 
@@ -27,16 +27,14 @@ export function readRule(value: unknown): Rule | null {
   if (speed === null) return null;
   const updatedAt = typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt) && value.updatedAt >= 0
     ? Math.min(value.updatedAt, 8.64e15) : 0;
-  return { platform: value.platform, id: value.id, name: cleanName(value.name), speed, updatedAt };
+  return {
+    platform: value.platform, id: value.id, name: cleanName(value.name), ...handleOf(value.platform, value.handle), speed, updatedAt,
+  };
 }
 
 export function readDefaults(value: unknown): Defaults {
   if (!isRecord(value)) return { ...EMPTY_DEFAULTS };
-  return {
-    global: parseSpeed(value.global),
-    youtube: parseSpeed(value.youtube),
-    bilibili: parseSpeed(value.bilibili),
-  };
+  return mapDefaults((key) => parseSpeed(value[key]));
 }
 
 function readSettings(value: unknown): Settings {
@@ -136,11 +134,7 @@ export class Store {
     const entries: Record<string, unknown> = {};
     for (const rule of rules) entries[RULE_PREFIX + creatorKey(rule)] = rule;
     const current = this.#data.defaults;
-    entries[DEFAULTS_KEY] = mode === 'replace' ? defaults : {
-      global: defaults.global ?? current.global,
-      youtube: defaults.youtube ?? current.youtube,
-      bilibili: defaults.bilibili ?? current.bilibili,
-    };
+    entries[DEFAULTS_KEY] = mode === 'replace' ? defaults : mapDefaults((key) => defaults[key] ?? current[key]);
     const stale = mode === 'replace'
       ? [...this.#data.rules.keys()].map((key) => RULE_PREFIX + key).filter((key) => !(key in entries))
       : [];

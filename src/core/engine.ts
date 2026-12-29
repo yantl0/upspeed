@@ -177,16 +177,18 @@ export class SpeedEngine {
 
   /** Brings our picture of the page up to date. Only a change of video touches the player here. */
   #sync(): void {
-    const page = this.adapter.readPage();
-    this.#active = page.videoKey !== null;
-    if (page.videoKey !== null) this.#follow(page, page.videoKey);
-
+    // The player first: a new speed must not reach the video that was playing before.
     const video = this.adapter.getVideo();
     if (video !== this.#video) {
+      if (this.adapter.feed) this.#release();
       this.#video = video;
       this.#lastIntent = -Infinity; // it was meant for the other player
       this.#openGuard();
     }
+    const page = this.adapter.readPage();
+    this.#active = page.videoKey !== null;
+    if (page.videoKey !== null) this.#follow(page, page.videoKey);
+
     const ad = this.adapter.isAd();
     if (ad !== this.#ad) {
       this.#ad = ad;
@@ -227,8 +229,9 @@ export class SpeedEngine {
   /** Rules are keyed by ID, so a rename only means the stored label is out of date. */
   #refreshName(creator: Creator): void {
     const rule = this.store.getRule(creator);
-    if (rule && creator.name && rule.name !== creator.name) {
-      void this.store.putRule({ ...rule, name: creator.name });
+    const { name, handle = rule?.handle } = creator;
+    if (rule && name && (rule.name !== name || rule.handle !== handle)) {
+      void this.store.putRule({ ...rule, name, ...(handle && { handle }) });
     }
   }
 
@@ -252,12 +255,22 @@ export class SpeedEngine {
       }
       this.#write(video, speed);
     } else if (this.#baseline !== null) {
-      // Both sites carry the current rate over to the next video. If that rate came from us,
+      // Some sites carry the current rate over to the next video. If that rate came from us,
       // it belongs to the previous creator and has to go.
       const baseline = this.#baseline;
       this.#baseline = null;
       if (!sameSpeed(video.playbackRate, baseline)) this.#write(video, baseline);
     }
+  }
+
+  /** In a feed the previous video stays on the page and may come back: hand it over as we found it. */
+  #release(): void {
+    const baseline = this.#baseline;
+    if (!this.#video || baseline === null) return;
+    this.#baseline = null;
+    this.memory.write(null);
+    if (!sameSpeed(this.#video.playbackRate, baseline)) this.#write(this.#video, baseline);
+    this.#lastWrite.at = -Infinity; // says nothing about the next video
   }
 
   #write(video: HTMLVideoElement, rate: number): void {

@@ -1,5 +1,5 @@
 {
   "name": { "message": "博主倍速 UpSpeed" },
   "shortName": { "message": "博主倍速" },
-  "description": { "message": "在 YouTube 和哔哩哔哩上为每位博主记住播放倍速。数据只保存在本地，不做任何跟踪。" }
+  "description": { "message": "在 YouTube、哔哩哔哩、TikTok、AcFun 和 Twitch 上为每位博主记住播放倍速。数据只保存在本地，不做任何跟踪。" }
 }

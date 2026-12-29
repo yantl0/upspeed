@@ -2,7 +2,7 @@ import type { Language, MessageKey, Translate } from '../core/i18n';
 import { createTranslate, pickLanguage } from '../core/i18n';
 import { type FetchText, resolveLink } from '../core/links';
 import {
-  type Defaults, type LanguageSetting, type PlatformId, type Rule, PLATFORMS, cleanName, creatorKey, creatorUrl,
+  type Defaults, type LanguageSetting, type PlatformId, type Rule, DEFAULT_KEYS, PLATFORMS, cleanName, creatorKey, creatorUrl,
 } from '../core/model';
 import { formatSpeed, parseSpeedText, roundSpeed } from '../core/speed';
 import type { Store } from '../core/store';
@@ -37,7 +37,7 @@ export function mountManager(root: HTMLElement, options: ManagerOptions): () => 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const toastHost = h('div', { role: 'status' });
-  const displayName = (rule: Pick<Rule, 'name'>) => rule.name || t('unnamed');
+  const displayName = (rule: Pick<Rule, 'name' | 'handle'>) => rule.name || rule.handle || t('unnamed');
 
   function toast(text: string, action?: { label: string; run: () => void }): void {
     clearTimeout(toastTimer);
@@ -152,12 +152,13 @@ export function mountManager(root: HTMLElement, options: ManagerOptions): () => 
   function ruleRow(rule: Rule, dates: Intl.DateTimeFormat): HTMLElement {
     const key = creatorKey(rule);
     const name = displayName(rule);
+    const url = creatorUrl(rule);
     return h('li', { class: 'us-rule', 'data-key': key },
       h('div', { style: 'min-width:0' },
-        h('a', {
-          class: 'us-rule-name us-ellipsis', href: creatorUrl(rule), target: '_blank', rel: 'noopener noreferrer',
+        url ? h('a', {
+          class: 'us-rule-name us-ellipsis', href: url, target: '_blank', rel: 'noopener noreferrer',
           title: t('openCreatorPage', { name }),
-        }, name),
+        }, name) : h('span', { class: 'us-rule-name us-ellipsis' }, name),
         h('div', { class: 'us-small us-muted us-ellipsis' }, `${t(rule.platform)} · ${rule.id}`)),
       h('div', { class: 'us-rule-speed us-num' }, formatSpeed(rule.speed)),
       h('div', { class: 'us-rule-date us-small us-muted us-num' }, rule.updatedAt ? dates.format(rule.updatedAt) : ''),
@@ -189,7 +190,7 @@ export function mountManager(root: HTMLElement, options: ManagerOptions): () => 
             speed.focus();
             return toast(t('invalidSpeed'));
           }
-          run(store.saveRule({ platform: rule.platform, id: rule.id, name: cleanName(name.value) }, value), finish);
+          run(store.saveRule({ ...rule, name: cleanName(name.value) }, value), finish);
         },
       },
       h('label', { class: 'us-label' }, t('name'), name),
@@ -200,8 +201,10 @@ export function mountManager(root: HTMLElement, options: ManagerOptions): () => 
 
   // ---------- Defaults and preferences ----------
 
+  const defaultLabel = (key: keyof Defaults) => t(key === 'global' ? 'globalDefault' : key);
+
   function defaultsCard(): HTMLElement {
-    const row = (key: keyof Defaults, label: string) => {
+    const row = (key: keyof Defaults) => {
       const value = store.data.defaults[key];
       const input = h('input', {
         class: 'us-field us-num', type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: t('notSet'),
@@ -218,12 +221,12 @@ export function mountManager(root: HTMLElement, options: ManagerOptions): () => 
           run(store.setDefaults({ ...store.data.defaults, [key]: speed }));
         },
       });
-      return h('label', { class: 'us-setting' }, h('span', {}, label), input);
+      return h('label', { class: 'us-setting' }, h('span', {}, defaultLabel(key)), input);
     };
     return h('section', { class: 'us-card' },
       h('h2', {}, t('defaultsTitle')),
       h('p', { class: 'us-small us-muted' }, t('defaultsHelp')),
-      row('global', t('globalDefault')), row('youtube', t('youtube')), row('bilibili', t('bilibili')));
+      ...DEFAULT_KEYS.map(row));
   }
 
   function preferencesCard(): HTMLElement {
@@ -281,10 +284,9 @@ export function mountManager(root: HTMLElement, options: ManagerOptions): () => 
 
   function openImport(fileName: string, preview: ImportPreview): void {
     const { rules, defaults, skipped } = preview;
-    const defaultLabels: Record<keyof Defaults, string> = { global: t('globalDefault'), youtube: t('youtube'), bilibili: t('bilibili') };
-    const defaultList = (Object.keys(defaultLabels) as (keyof Defaults)[])
+    const defaultList = DEFAULT_KEYS
       .filter((key) => defaults[key] !== null)
-      .map((key) => `${defaultLabels[key]} ${formatSpeed(defaults[key]!)}`);
+      .map((key) => `${defaultLabel(key)} ${formatSpeed(defaults[key]!)}`);
     const overlap = rules.filter((rule) => store.getRule(rule)).length;
     const usable = rules.length > 0 || defaultList.length > 0;
 
