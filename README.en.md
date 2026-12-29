@@ -42,7 +42,7 @@ When you move to another creator, the previous speed is dropped before the new c
 
 ## Install
 
-UpSpeed is not in any store yet, so [build it](#build) first.
+The userscript can be installed from Greasy Fork. The extension is not in any store yet, so [build it](#build) first.
 
 **Extension (Chrome / Edge 123 or later)**
 
@@ -52,7 +52,7 @@ UpSpeed is not in any store yet, so [build it](#build) first.
 
 **Userscript (Tampermonkey)**
 
-1. Create a new script in Tampermonkey, replace everything in the editor with the contents of `dist/upspeed.user.js`, and save.
+1. With Tampermonkey installed, open [UpSpeed on Greasy Fork](https://greasyfork.org/en/scripts/613596-upspeed-playback-speed-per-creator) and click install. Or build it yourself, paste the contents of `dist/upspeed.user.js` into a new script, and save.
 2. Open the panel from the button in the player and choose “Manage rules”, or use the Tampermonkey menu.
 
 Enable only one of the two. Their data is separate; use an exported JSON file to move rules between them.

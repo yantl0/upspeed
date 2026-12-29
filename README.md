@@ -42,7 +42,7 @@ UpSpeed 有两种形式，功能相同：Chrome / Edge 浏览器扩展，以及 
 
 ## 安装
 
-目前没有上架商店，需要先[构建](#构建)。
+油猴脚本可以从 Greasy Fork 直接安装；浏览器扩展还没有上架商店，需要先[构建](#构建)。
 
 **浏览器扩展（Chrome / Edge 123 或更高版本）**
 
@@ -52,7 +52,7 @@ UpSpeed 有两种形式，功能相同：Chrome / Edge 浏览器扩展，以及 
 
 **油猴脚本（Tampermonkey）**
 
-1. 在 Tampermonkey 中新建脚本，用 `dist/upspeed.user.js` 的全部内容替换编辑器里的内容并保存。
+1. 安装 Tampermonkey 后，打开 [Greasy Fork 上的 UpSpeed](https://greasyfork.org/zh-CN/scripts/613596-upspeed-playback-speed-per-creator) 点击安装。也可以自行构建，把 `dist/upspeed.user.js` 的全部内容粘贴到新建的脚本里并保存。
 2. 从播放器按钮打开面板，点击“管理规则”；也可以从 Tampermonkey 菜单打开。
 
 两种形式请只启用一种。它们的数据互相独立，可以用导出的 JSON 文件互相迁移。
