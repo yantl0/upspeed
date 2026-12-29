@@ -36,7 +36,7 @@ export interface AppData {
 }
 
 export const EMPTY_DEFAULTS: Defaults = { global: null, youtube: null, bilibili: null };
-export const DEFAULT_SETTINGS: Settings = { autoRemember: false, showInPage: true, language: 'auto' };
+export const DEFAULT_SETTINGS: Settings = { autoRemember: true, showInPage: true, language: 'auto' };
 
 export const MAX_NAME_LENGTH = 200;
 

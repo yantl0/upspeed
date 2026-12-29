@@ -38,7 +38,8 @@ export function createYouTubeAdapter(bridge: PageBridge): PlatformAdapter {
     },
     isSpeedInput(event) {
       if (event instanceof KeyboardEvent) return event.key === '<' || event.key === '>';
-      return event.target instanceof Element && !!event.target.closest('.ytp-settings-menu, .ytp-popup');
+      return event.target instanceof Element && !!event.target.closest('.ytp-settings-menu, .ytp-popup')
+        && !event.target.closest('.ytp-quality-menu');
     },
     isHoldInput(event) {
       if (event instanceof KeyboardEvent) return event.key === ' ';

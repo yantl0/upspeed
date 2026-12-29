@@ -54,7 +54,7 @@ async function main(): Promise<void> {
     }
     if (!panel) {
       panel = createPanel(t, {
-        setSpeed: (rate, done) => send({ type: 'setSpeed', rate, done }),
+        setSpeed: (rate, done, creatorId) => send({ type: 'setSpeed', rate, done, creatorId }),
         setPlatformDefault: () => send({ type: 'setPlatformDefault' }),
         setAutoRemember: (on, creatorId) => send({ type: 'setAutoRemember', on, creatorId }),
         forget: (creatorId) => send({ type: 'forget', creatorId }),

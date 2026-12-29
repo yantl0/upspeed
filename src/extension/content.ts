@@ -21,7 +21,7 @@ async function main(): Promise<void> {
     const unsubscribe = engine.subscribe(send);
     port.onDisconnect.addListener(unsubscribe);
     port.onMessage.addListener((command: Command) => {
-      if (command.type === 'setSpeed') void engine.setSpeed(command.rate, command.done);
+      if (command.type === 'setSpeed') void engine.setSpeed(command.rate, command.done, command.creatorId);
       else if (command.type === 'setPlatformDefault') void engine.setPlatformDefault();
       else if (command.type === 'setAutoRemember') void engine.setAutoRemember(command.on, command.creatorId);
       else if (command.type === 'forget') void engine.forget(command.creatorId);

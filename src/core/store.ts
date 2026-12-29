@@ -42,7 +42,9 @@ export function readDefaults(value: unknown): Defaults {
 function readSettings(value: unknown): Settings {
   const source = isRecord(value) ? value : {};
   return {
-    autoRemember: source.autoRemember === true,
+    // Version 0.1 wrote `false` here together with any other preference, so a stored `false` may or may
+    // not have been a choice. It stays off either way: wrongly saving speeds is worse than not saving them.
+    autoRemember: typeof source.autoRemember === 'boolean' ? source.autoRemember : DEFAULT_SETTINGS.autoRemember,
     showInPage: source.showInPage !== false,
     language: source.language === 'zh' || source.language === 'en' ? source.language : DEFAULT_SETTINGS.language,
   };
@@ -65,6 +67,8 @@ function readAll(raw: Record<string, unknown>): AppData {
  */
 export class Store {
   #data: AppData = { rules: new Map(), defaults: { ...EMPTY_DEFAULTS }, settings: { ...DEFAULT_SETTINGS } };
+  /** Only what the user has chosen, so that a default can still change for everyone else. */
+  #chosenSettings: Record<string, unknown> = {};
   #listeners = new Set<() => void>();
   #loadId = 0;
 
@@ -84,6 +88,8 @@ export class Store {
     const raw = await this.backend.getAll();
     if (id !== this.#loadId) return; // a newer reload is on its way
     this.#data = readAll(raw);
+    const settings = raw[SETTINGS_KEY];
+    this.#chosenSettings = isRecord(settings) ? settings : {};
     for (const listener of this.#listeners) listener();
   }
 
@@ -117,7 +123,7 @@ export class Store {
   }
 
   async setSettings(patch: Partial<Settings>): Promise<void> {
-    await this.#write({ [SETTINGS_KEY]: { ...this.#data.settings, ...patch } });
+    await this.#write({ [SETTINGS_KEY]: { ...this.#chosenSettings, ...patch } });
   }
 
   /**

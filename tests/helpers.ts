@@ -19,17 +19,18 @@ export const ALICE: Creator = { platform: 'youtube', id: `UC${'a'.repeat(22)}`, 
 export const BOB: Creator = { platform: 'youtube', id: `UC${'b'.repeat(22)}`, name: 'Bob' };
 
 /** A player that behaves like the real sites: the rate survives navigation, and changes raise events. */
-export async function setup(options: { rules?: [Creator, number][]; defaults?: Partial<Defaults>; autoRemember?: boolean; memory?: BaselineMemory; startRate?: number } = {}) {
+export async function setup(options: { rules?: [Creator, number][]; defaults?: Partial<Defaults>; autoRemember?: boolean | 'default'; memory?: BaselineMemory; startRate?: number } = {}) {
   let time = 1_000_000;
   const now = () => time;
   const store = new Store(memoryBackend().backend, now);
   await store.init();
   for (const [creator, speed] of options.rules ?? []) await store.saveRule(creator, speed);
   await store.setDefaults({ global: null, youtube: null, bilibili: null, ...options.defaults });
-  await store.setSettings({ autoRemember: options.autoRemember ?? false });
+  // Off unless a test is about saving; 'default' is what a new installation does.
+  if (options.autoRemember !== 'default') await store.setSettings({ autoRemember: options.autoRemember ?? false });
 
   const video = { playbackRate: options.startRate ?? 1, readyState: 4, duration: 600 };
-  const element = video as unknown as HTMLVideoElement;
+  let element = video as unknown as HTMLVideoElement;
   const page: PageState = { videoKey: null, creator: null, switching: false, live: false };
   const env = { ad: false, writes: [] as number[] };
   const adapter: PlatformAdapter = {
@@ -37,7 +38,7 @@ export async function setup(options: { rules?: [Creator, number][]; defaults?: P
     readPage: () => ({ ...page }),
     getVideo: () => element,
     isAd: () => env.ad,
-    setRate: (_video, rate) => { env.writes.push(rate); video.playbackRate = rate; },
+    setRate: (target, rate) => { env.writes.push(rate); target.playbackRate = rate; },
     isSpeedInput: (event) => event.type === 'speed-menu',
     isHoldInput: (event) => event.type === 'hold',
     getControlBar: () => null,
@@ -66,18 +67,27 @@ export async function setup(options: { rules?: [Creator, number][]; defaults?: P
     },
     /** The rate changes without us, e.g. by the site's own code. */
     siteSets(rate: number) {
-      video.playbackRate = rate;
+      element.playbackRate = rate;
       engine.onRateChange(element);
     },
+    /** Uses our panel, which shows the current creator. */
+    pick(rate: number, done = true) { return engine.setSpeed(rate, done, engine.state.creator?.id ?? null); },
     userSets(rate: number) {
       engine.onInput(new Event('speed-menu'));
       this.siteSets(rate);
+    },
+    /** The site switches to another <video>, as feeds do. Returns the old one. */
+    replaceVideo() {
+      const old = element;
+      element = { playbackRate: 1, readyState: 4, duration: 600 } as unknown as HTMLVideoElement;
+      this.video = element as unknown as typeof video;
+      return old;
     },
     reload() { engine.onMediaLoad(element); },
     /** The browser starts loading other media: the rate falls back to 1. */
     empty() {
       engine.onMediaLoad(element, true);
-      video.readyState = 0;
+      this.video.readyState = 0;
       this.siteSets(1);
     },
     /** Lets pending storage writes finish. */

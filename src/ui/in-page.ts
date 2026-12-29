@@ -107,7 +107,7 @@ export function mountInPageControl(options: {
       language = next;
       t = createTranslate(next);
       panel = createPanel(t, {
-        setSpeed: (rate, done) => void engine.setSpeed(rate, done),
+        setSpeed: (rate, done, id) => void engine.setSpeed(rate, done, id),
         setPlatformDefault: () => void engine.setPlatformDefault(),
         setAutoRemember: (on, id) => void engine.setAutoRemember(on, id),
         forget: (id) => void engine.forget(id),

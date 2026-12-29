@@ -82,6 +82,7 @@ const context = await chromium.launchPersistentContext(path.join(temp, 'profile'
     `--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
 });
 let page = context.pages()[0];
+context.setDefaultTimeout(10_000); // a site that refuses to go on should not hold up the run
 
 async function install() {
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 15_000 });
@@ -163,7 +164,7 @@ const pick = async (speed) => {
   await page.locator('.us-presets button', { hasText: new RegExp(`^${speed}$`) }).click();
 };
 const autoSave = () => page.locator('.us-panel .us-check');
-const known = (state) => !!state.creator && !state.creator.includes('…');
+const known = (state) => !!state.creator && !/…|未能识别/.test(state.creator);
 const NOT_SET = '未设置';
 
 async function visit(url) {
@@ -200,6 +201,8 @@ async function everydayUse() {
   const first = await until('panel shows; creator identified; nothing set', (s) => known(s) && s.creatorDefault === NOT_SET && s.platformDefault === NOT_SET);
   await page.screenshot({ path: `${shots}/tm-${scenario}-panel.png` });
 
+  check('auto-save is on by default', await autoSave().isChecked());
+  await autoSave().uncheck();
   await pick('1.5');
   await until('unchecked: speed changes for this video only', (s) => s.rate === 1.5 && s.source === '仅本视频' && s.creatorDefault === NOT_SET);
   await sleep(1500);
@@ -289,7 +292,8 @@ async function everydayUse() {
 async function ads() {
   const videos = ['9bZkp7q19f0', 'kJQP7kiw5Fk', 'JGwWNGJdvx8', 'OPf0YbXqDm0', 'RgKAFK5djSk', 'fRh_vgS2dFE'];
   await visit('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
-  await autoSave().check();
+  check('auto-save is on by default', await autoSave().isChecked());
+  await pick('1.0');
   await until('auto-save is on', (s) => s.creatorDefault === '1.00');
   let seen = 0;
   for (const id of videos) {

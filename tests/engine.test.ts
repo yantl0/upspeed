@@ -38,7 +38,7 @@ describe('switching creators', () => {
   it('does not carry a temporary speed to the next video, even by the same creator', async () => {
     const s = await setup({ rules: [[ALICE, 2]] });
     s.open('a1', ALICE);
-    void s.engine.setSpeed(3);
+    void s.pick(3);
     s.open('a2', ALICE);
     expect(s.video.playbackRate).toBe(2);
   });
@@ -98,7 +98,7 @@ describe('temporary and remembered speeds', () => {
   it('clears a rule together with the temporary change', async () => {
     const s = await setup({ rules: [[ALICE, 2]] });
     s.open('a1', ALICE);
-    void s.engine.setSpeed(3);
+    void s.pick(3);
     await s.engine.forget(ALICE.id);
     expect(s.video.playbackRate).toBe(1);
     expect(s.store.data.rules.size).toBe(0);
@@ -128,7 +128,7 @@ describe('player quirks', () => {
   it('keeps a temporary speed across parts and quality changes of the same video', async () => {
     const s = await setup({ rules: [[ALICE, 2]] });
     s.open('a1', ALICE);
-    void s.engine.setSpeed(1.25);
+    void s.pick(1.25);
     s.video.playbackRate = 1;
     s.reload();
     expect(s.video.playbackRate).toBe(1.25);
@@ -179,7 +179,7 @@ describe('player quirks', () => {
     s.env.ad = true;
     s.open('a1', ALICE);
     s.userSets(1.5);
-    void s.engine.setSpeed(3);
+    void s.pick(3);
     s.wait(6000);
     expect(s.video.playbackRate).toBe(1.5);
     expect(s.engine.state.temporary).toBeNull();
@@ -192,7 +192,7 @@ describe('player quirks', () => {
   it('never speeds up live streams, however they are recognised', async () => {
     const s = await setup({ rules: [[ALICE, 2]], defaults: { global: 1.5 } });
     s.open('l1', ALICE, true);
-    void s.engine.setSpeed(3);
+    void s.pick(3);
     expect(s.video.playbackRate).toBe(1);
     s.video.duration = Infinity;
     s.open('l2', ALICE);
@@ -203,7 +203,7 @@ describe('player quirks', () => {
   it('resumes the same video after leaving the watch page', async () => {
     const s = await setup({ rules: [[ALICE, 2]] });
     s.open('a1', ALICE);
-    void s.engine.setSpeed(3);
+    void s.pick(3);
     s.navigate(null);
     expect(s.engine.state.status).toBe('idle');
     s.page.videoKey = 'a1'; // the player never let go of the video
@@ -218,7 +218,7 @@ describe('auto-save checkbox', () => {
   it('unchecked: adjustments stay with the video', async () => {
     const s = await setup({ rules: [[ALICE, 2]] });
     s.open('a1', ALICE);
-    await s.engine.setSpeed(1.5);
+    await s.pick(1.5);
     s.userSets(1.25);
     s.wait(5000);
     await s.settle();
@@ -229,7 +229,7 @@ describe('auto-save checkbox', () => {
   it('checked: adjustments in the panel are saved at once', async () => {
     const s = await setup({ autoRemember: true });
     s.open('a1', ALICE);
-    await s.engine.setSpeed(1.5);
+    await s.pick(1.5);
     expect(saved(s)).toEqual({ Alice: 1.5 });
     expect(s.engine.state).toMatchObject({ rule: 1.5, temporary: null, source: 'creator' });
   });
@@ -237,20 +237,20 @@ describe('auto-save checkbox', () => {
   it('checked: choosing the speed that already applies by default is still a choice', async () => {
     const s = await setup({ autoRemember: true, defaults: { youtube: 1.5 } });
     s.open('a1', ALICE);
-    await s.engine.setSpeed(1.5);
+    await s.pick(1.5);
     expect(saved(s)).toEqual({ Alice: 1.5 });
   });
 
   it('checked: dragging the slider saves only where it ends', async () => {
     const s = await setup({ autoRemember: true });
     s.open('a1', ALICE);
-    await s.engine.setSpeed(1.5, false);
-    await s.engine.setSpeed(1.75, false);
+    await s.pick(1.5, false);
+    await s.pick(1.75, false);
     s.wait(3000);
     await s.settle();
     expect(s.video.playbackRate).toBe(1.75);
     expect(saved(s)).toEqual({});
-    await s.engine.setSpeed(2, true);
+    await s.pick(2, true);
     expect(saved(s)).toEqual({ Alice: 2 });
   });
 
@@ -274,12 +274,12 @@ describe('auto-save checkbox', () => {
   it('checking saves the current speed; unchecking keeps it', async () => {
     const s = await setup();
     s.open('a1', ALICE);
-    await s.engine.setSpeed(1.75);
+    await s.pick(1.75);
     await s.engine.setAutoRemember(true, ALICE.id);
     expect(saved(s)).toEqual({ Alice: 1.75 });
     expect(s.engine.state).toMatchObject({ autoRemember: true, temporary: null });
     await s.engine.setAutoRemember(false, ALICE.id);
-    await s.engine.setSpeed(3);
+    await s.pick(3);
     expect(saved(s)).toEqual({ Alice: 1.75 });
     expect(s.engine.state).toMatchObject({ autoRemember: false, temporary: 3 });
   });
@@ -296,7 +296,7 @@ describe('auto-save checkbox', () => {
   it('moving to another creator saves nothing for them until they are adjusted', async () => {
     const s = await setup({ autoRemember: true });
     s.open('a1', ALICE);
-    await s.engine.setSpeed(2);
+    await s.pick(2);
     s.navigate('b1');
     s.empty();
     s.video.readyState = 4;
@@ -305,7 +305,7 @@ describe('auto-save checkbox', () => {
     await s.settle();
     expect(saved(s)).toEqual({ Alice: 2 });
     expect(s.video.playbackRate).toBe(1);
-    await s.engine.setSpeed(1.25);
+    await s.pick(1.25);
     expect(saved(s)).toEqual({ Alice: 2, Bob: 1.25 });
   });
 
@@ -322,7 +322,7 @@ describe('auto-save checkbox', () => {
   it('never saves before the creator is identified, nor afterwards on their behalf', async () => {
     const s = await setup({ autoRemember: true });
     s.navigate('a1');
-    await s.engine.setSpeed(2);
+    await s.pick(2);
     s.userSets(1.5);
     s.identify(ALICE);
     s.wait(5000);
@@ -369,7 +369,7 @@ describe('auto-save checkbox', () => {
     s.open('a1', ALICE);
     s.env.ad = true;
     s.userSets(2);
-    await s.engine.setSpeed(3);
+    await s.pick(3);
     await s.engine.setAutoRemember(true, ALICE.id);
     s.wait(3000);
     s.env.ad = false;
@@ -377,10 +377,77 @@ describe('auto-save checkbox', () => {
     s.wait(3000);
     s.open('l1', BOB, true);
     s.userSets(2);
-    await s.engine.setSpeed(3);
+    await s.pick(3);
     s.wait(3000);
     await s.settle();
     expect(saved(s)).toEqual({});
+  });
+});
+
+describe('auto-save is on by default, so only the user’s own changes may be saved', () => {
+  const fresh = () => setup({ autoRemember: 'default' });
+  const rules = (s: Awaited<ReturnType<typeof setup>>) => [...s.store.data.rules.values()].map((rule) => [rule.name, rule.speed]);
+
+  it('saves the first adjustment of a new installation', async () => {
+    const s = await fresh();
+    s.open('a1', ALICE);
+    expect(s.engine.state.autoRemember).toBe(true);
+    await s.pick(1.5);
+    expect(rules(s)).toEqual([['Alice', 1.5]]);
+  });
+
+  it('watching without touching anything saves nothing, whatever the site does', async () => {
+    const s = await fresh();
+    await s.store.setDefaults({ ...s.store.data.defaults, global: 1.25 });
+    s.siteSets(1.5); // while loading
+    s.open('a1', ALICE);
+    for (const rate of [1, 2, 1.05, 0.95, 1]) { s.siteSets(rate); s.wait(1700); } // menus of its own, catching up with a broadcast
+    s.empty();
+    s.video.readyState = 4;
+    s.reload();
+    s.wait(8000);
+    s.siteSets(1.75);
+    s.engine.flush();
+    await s.settle();
+    expect(rules(s)).toEqual([]);
+  });
+
+  it('an unused click on the speed control does not vouch for the site’s changes around an ad', async () => {
+    const s = await fresh();
+    s.open('a1', ALICE);
+    s.wait(6000);
+    s.engine.onInput(new Event('speed-menu'));
+    s.env.ad = true;
+    s.siteSets(1.1);
+    s.env.ad = false;
+    s.siteSets(2);
+    s.wait(3000);
+    await s.settle();
+    expect(rules(s)).toEqual([]);
+  });
+
+  it('nor for another player that takes over', async () => {
+    const s = await fresh();
+    s.open('a1', ALICE);
+    s.wait(6000);
+    s.engine.onInput(new Event('speed-menu'));
+    s.replaceVideo();
+    s.siteSets(2);
+    s.wait(3000);
+    await s.settle();
+    expect(rules(s)).toEqual([]);
+  });
+
+  it('a panel that still shows the previous creator cannot save for the next one', async () => {
+    const s = await fresh();
+    s.open('a1', ALICE);
+    s.page.videoKey = 'b1'; // moved on, not noticed yet
+    s.page.creator = BOB;
+    await s.engine.setSpeed(2, true, ALICE.id);
+    s.wait(3000);
+    await s.settle();
+    expect(s.engine.state).toMatchObject({ creator: BOB, temporary: 2 });
+    expect(rules(s)).toEqual([]);
   });
 });
 
@@ -400,7 +467,7 @@ describe('platform default button', () => {
   it('turns a temporary speed into the default, but a creator rule still comes first', async () => {
     const s = await setup({ rules: [[BOB, 3]] });
     s.open('a1', ALICE);
-    await s.engine.setSpeed(1.5);
+    await s.pick(1.5);
     await s.engine.setPlatformDefault();
     expect(s.engine.state).toMatchObject({ temporary: null, source: 'platform', rate: 1.5 });
     s.open('b1', BOB);

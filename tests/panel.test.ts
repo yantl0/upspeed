@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineState } from '../src/core/engine';
 import { createTranslate } from '../src/core/i18n';
 import { createPanel } from '../src/ui/panel';
-import { ALICE } from './helpers';
+import { ALICE, BOB } from './helpers';
 
 const base: EngineState = {
   platform: 'youtube', status: 'ready', creator: ALICE, rate: 2, rule: 2, platformDefault: null,
@@ -52,19 +52,36 @@ describe('speed panel', () => {
     expect(p.slider.value).toBe('3');
     expect(p.slider.getAttribute('aria-valuetext')).toBe('4x');
     p.get('.us-round:last-of-type').click();
-    expect(actions.setSpeed).toHaveBeenCalledWith(4.05, true);
+    expect(actions.setSpeed).toHaveBeenCalledWith(4.05, true, ALICE.id);
   });
 
   it('previews while dragging, commits on release and ignores late updates meanwhile', () => {
     const p = show();
     p.slider.value = '1.5';
     p.slider.dispatchEvent(new Event('input'));
-    expect(actions.setSpeed).toHaveBeenLastCalledWith(1.5, false);
+    expect(actions.setSpeed).toHaveBeenLastCalledWith(1.5, false, ALICE.id);
     p.panel.update(base);
     expect(p.slider.value).toBe('1.5');
     expect(p.number.value).toBe('1.50x');
     p.slider.dispatchEvent(new Event('change'));
-    expect(actions.setSpeed).toHaveBeenLastCalledWith(1.5, true);
+    expect(actions.setSpeed).toHaveBeenLastCalledWith(1.5, true, ALICE.id);
+  });
+
+  it('names the creator shown when dragging or typing began, even if the video changes meanwhile', () => {
+    const p = show();
+    p.slider.value = '1.5';
+    p.slider.dispatchEvent(new Event('input'));
+    p.panel.update({ ...base, creator: BOB });
+    p.slider.dispatchEvent(new Event('change'));
+    expect(actions.setSpeed).toHaveBeenLastCalledWith(1.5, true, ALICE.id);
+    p.slider.dispatchEvent(new Event('change'));
+    expect(actions.setSpeed).toHaveBeenLastCalledWith(1.5, true, BOB.id);
+    p.panel.update(base);
+    p.number.focus();
+    p.number.value = '1.7';
+    p.panel.update({ ...base, creator: BOB });
+    p.number.dispatchEvent(new Event('change'));
+    expect(actions.setSpeed).toHaveBeenLastCalledWith(1.7, true, ALICE.id);
   });
 
   it('reports the checkbox with the creator shown and follows the stored preference', () => {

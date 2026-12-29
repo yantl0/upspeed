@@ -26,6 +26,13 @@ export const tabMemory: BaselineMemory = {
 const isOurs = (event: Event): boolean =>
   event.target instanceof Element && event.target.hasAttribute('data-upspeed');
 
+/** Shortcuts do nothing while typing, so "<" in a comment must not count as one. */
+const isTyping = (event: Event): boolean => {
+  if (!(event instanceof KeyboardEvent)) return false;
+  const target = event.composedPath()[0];
+  return target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'));
+};
+
 /** Connects the engine to the page's events. The timer covers sites that navigate silently. */
 export function watchPage(engine: SpeedEngine): void {
   const on = (type: string, handler: (event: Event) => void, target: EventTarget = document) =>
@@ -43,8 +50,8 @@ export function watchPage(engine: SpeedEngine): void {
       if (event.isTrusted) handler(event);
     }, window);
   };
-  onWindow(['pointerdown', 'click', 'input', 'change', 'keydown'], (event) => { if (!isOurs(event)) engine.onInput(event); });
-  onWindow(['pointerdown', 'keydown'], (event) => { if (!isOurs(event)) engine.onHoldStart(event); });
+  onWindow(['pointerdown', 'click', 'input', 'change', 'keydown'], (event) => { if (!isOurs(event) && !isTyping(event)) engine.onInput(event); });
+  onWindow(['pointerdown', 'keydown'], (event) => { if (!isOurs(event) && !isTyping(event)) engine.onHoldStart(event); });
   onWindow(['pointerup', 'pointercancel', 'keyup'], () => engine.onHoldEnd());
   on('blur', (event) => { if (event.target === window) engine.onHoldEnd(); }, window);
 

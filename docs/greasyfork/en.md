@@ -5,15 +5,15 @@ Some creators are best at 2×, others at 1.25×. UpSpeed adds a speed button to 
 ## How to use it
 
 1. Open a video, move the mouse over the player, and click the button in the control bar that shows the current speed (for example “1x”).
-2. Tick “Auto-save for creator” and pick a speed. Videos by that creator will start at that speed from then on.
+2. Pick a speed. Videos by that creator will start at that speed from then on.
 
-“Auto-save for creator” is off by default. While it is off, a change affects only the current video and is not saved.
+“Auto-save for creator” is on by default. Untick it and a change affects only the current video: nothing is saved, and speeds saved earlier stay as they are.
 
 ## Features
 
 - **One speed per creator.** Creators are recognised by YouTube Channel ID or Bilibili UID, so renames do not matter.
 - **Ways to set a speed:** a slider (0.25–3×), preset buttons, or any number from 0.1 to 16.
-- **Auto-save.** When it is on, changes made in the panel or with the site’s own speed menu and shortcuts are saved for the current creator. Changes during YouTube ads, player resets, and holding to speed up are never saved.
+- **Auto-save, on by default.** Speeds you choose in the panel or with the site’s own speed menu and shortcuts are saved for the current creator. Only your own choices are saved: changes during YouTube ads, player resets, changes made by the site itself, and holding to speed up never are.
 - **Optional default speeds** for YouTube, for Bilibili, and for all platforms, used for creators without a speed of their own. None are set at first.
 - **Rule manager.** Search, filter, add by link, edit, delete (with undo), and import or export as a JSON file. Open it with “Manage rules” in the panel or in the userscript manager’s menu.
 - English and Chinese interface.

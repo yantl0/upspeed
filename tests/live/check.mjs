@@ -91,6 +91,8 @@ try {
     await until('button appears, player untouched', (s) => s.source === names.none && s.rate === 1);
     await openPanel();
     const first = await until('creator identified', (s) => s.creator === '索尼音乐中国');
+    check('auto-save is on by default', await autoSave.isChecked());
+    await autoSave.uncheck();
     await pick('1.5');
     await until('preset is temporary', (s) => s.rate === 1.5 && s.source === names.temporary);
     check('nothing saved yet', Object.keys(await browser.rules()).length === 0);
@@ -145,8 +147,7 @@ try {
     await until('button appears', (s) => s.source === names.none);
     await openPanel();
     const first = await until('creator identified', (s) => s.creator && !s.creator.includes('…'));
-    await pick('2');
-    await autoSave.check();
+    await pick('2'); // auto-save is on by default
     await until('rule saved', (s) => s.source === names.creator && s.rate === 2);
     await autoSave.uncheck();
     await pick('1.25');
@@ -167,6 +168,8 @@ try {
     await openPanel();
     await page.screenshot({ path: `${shots}/youtube-${build}-panel.png` });
     const first = await until('creator identified', (s) => s.creator === 'Rick Astley');
+    check('auto-save is on by default', await autoSave.isChecked());
+    await autoSave.uncheck();
     await pick('1.5');
     await until('preset is temporary', (s) => s.rate === 1.5 && s.source === names.temporary);
     check('nothing saved yet', Object.keys(await browser.rules()).length === 0);

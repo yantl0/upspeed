@@ -96,7 +96,29 @@ describe('store', () => {
     await store.init();
     expect(store.data.rules.size).toBe(0);
     expect(store.data.defaults.global).toBeNull();
-    expect(store.data.settings).toEqual({ autoRemember: false, showInPage: true, language: 'auto' });
+    expect(store.data.settings).toEqual({ autoRemember: true, showInPage: true, language: 'auto' });
+  });
+
+  it('auto-save: on unless stored otherwise; other preferences do not decide it', async () => {
+    const auto = async (settings?: object) => {
+      const { backend, data } = memoryBackend(settings ? { 'upspeed:settings': settings } : {});
+      const store = new Store(backend);
+      await store.init();
+      return { store, data, on: store.data.settings.autoRemember };
+    };
+    // Nothing stored: never changed any preference in 0.1
+    const untouched = await auto();
+    expect(untouched.on).toBe(true);
+    // 0.1 stored all preferences together, so this may be a choice and is respected
+    expect((await auto({ autoRemember: false, showInPage: true, language: 'zh' })).on).toBe(false);
+    expect((await auto({ autoRemember: true, showInPage: true, language: 'auto' })).on).toBe(true);
+    // From now on only what was chosen is written
+    await untouched.store.setSettings({ language: 'zh' });
+    expect(untouched.data.get('upspeed:settings')).toEqual({ language: 'zh' });
+    await untouched.store.setSettings({ autoRemember: false });
+    await untouched.store.setSettings({ showInPage: false });
+    expect(untouched.data.get('upspeed:settings')).toEqual({ language: 'zh', autoRemember: false, showInPage: false });
+    expect(untouched.store.data.settings.autoRemember).toBe(false);
   });
 
   it('keeps rules saved by two tabs at the same time', async () => {

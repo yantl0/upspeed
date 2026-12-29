@@ -153,6 +153,8 @@ try {
   popup = await openPopup();
   const clickIn = async (selector) => { await popup.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`); await sleep(400); };
   const rate = () => page.evaluate(() => document.querySelector('.bpx-player-container video').playbackRate);
+  check('auto-save is on by default', await popup.evaluate("document.querySelector('.us-check').checked"));
+  await clickIn('.us-check');
   await clickIn('.us-preset:nth-child(3) button');
   check('popup changes the player', await rate() === 1.5);
   await clickIn('.us-panel-actions button');
@@ -160,7 +162,7 @@ try {
   check('unchecked: nothing saved', Object.keys(await browser.rules()).length === 0);
   await popup.shoot('popup');
   await clickIn('.us-check');
-  check('checking saves the rule', (await browser.rules())['bilibili:486906719'] === 2);
+  check('checking again saves the rule', (await browser.rules())['bilibili:486906719'] === 2);
   await popup.shoot('popup-auto');
   await clickIn('.us-check');
   await popup.evaluate("{ const i = document.querySelector('.us-speed-input'); i.value = '1.33'; i.dispatchEvent(new Event('change')); }");
@@ -176,7 +178,7 @@ try {
   await page.addLocatorHandler(page.locator('.bili-mini-close-icon'), (close) => close.click()); // sign-in dialog
   await player.locator('.us-chip').click();
   await page.locator('.us-preset button').nth(3).click();
-  await page.locator('.us-check').check();
+  await page.locator('.us-check').check(); // unticked above
   await sleep(400);
   await page.addStyleTag({ content: '.bpx-player-container > * > * > :not([data-upspeed]) { visibility: hidden }' }); // no video frames in the picture
   await page.locator('.us-popover').screenshot({ path: `${out}/in-page-${lang}.png` });

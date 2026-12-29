@@ -6,8 +6,8 @@ import {
 import { h, icon } from './dom';
 
 export interface PanelActions {
-  /** `done` is false while the slider is being dragged. */
-  setSpeed(rate: number, done: boolean): void;
+  /** `done` is false while the slider is being dragged. `creatorId` is who was shown when the user began. */
+  setSpeed(rate: number, done: boolean, creatorId: string | null): void;
   setPlatformDefault(): void;
   setAutoRemember(on: boolean, creatorId: string | null): void;
   forget(creatorId: string): void;
@@ -23,6 +23,9 @@ export interface Panel {
 export function createPanel(t: Translate, actions: PanelActions): Panel {
   let state: EngineState | null = null;
   let sliding = false;
+  const shown = () => state?.creator?.id ?? null;
+  /** The video can change by itself while the user is still dragging or typing. */
+  let startedFor: string | null = null;
   /** Chinese puts a space next to "YouTube" but not between two Chinese words. */
   const withSite = (...args: Parameters<Translate>) =>
     t(...args).replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '');
@@ -35,13 +38,14 @@ export function createPanel(t: Translate, actions: PanelActions): Panel {
   const caption = h('div', { class: 'us-source', 'aria-live': 'polite' });
   const showRate = (rate = state?.rate) => { input.value = rate != null ? formatSpeedFixed(rate) : '–'; };
   input.addEventListener('focus', () => {
+    startedFor = shown();
     if (state?.rate != null) input.value = String(roundSpeed(state.rate));
     input.select();
   });
   // 'change' covers Enter as well as leaving the field.
   input.addEventListener('change', () => {
     const speed = parseSpeedText(input.value);
-    if (speed !== null) actions.setSpeed(speed, true);
+    if (speed !== null) actions.setSpeed(speed, true, startedFor);
     else showRate();
   });
   input.addEventListener('blur', () => showRate());
@@ -50,7 +54,7 @@ export function createPanel(t: Translate, actions: PanelActions): Panel {
     const label = t(direction > 0 ? 'faster' : 'slower');
     return h('button', {
       class: 'us-btn us-round', type: 'button', title: label, 'aria-label': label,
-      onclick: () => { if (state?.rate != null) actions.setSpeed(stepSpeed(state.rate, direction), true); },
+      onclick: () => { if (state?.rate != null) actions.setSpeed(stepSpeed(state.rate, direction), true, shown()); },
     }, icon(direction > 0 ? 'plus' : 'minus'));
   };
   const slower = stepButton(-1);
@@ -68,11 +72,12 @@ export function createPanel(t: Translate, actions: PanelActions): Panel {
     slider.setAttribute('aria-valuetext', rate === null ? '–' : formatSpeed(rate));
   };
   const slide = (done: boolean) => {
+    if (!sliding) startedFor = shown();
     sliding = !done;
     const rate = roundSpeed(slider.valueAsNumber);
     showSlider(rate);
     showRate(rate);
-    actions.setSpeed(rate, done);
+    actions.setSpeed(rate, done, startedFor);
   };
   slider.addEventListener('input', () => slide(false));
   slider.addEventListener('change', () => slide(true));
@@ -81,7 +86,7 @@ export function createPanel(t: Translate, actions: PanelActions): Panel {
     const text = Number.isInteger(speed) ? speed.toFixed(1) : String(speed);
     const normal = speed === 1 ? t('normal') : '';
     const button = h('button', {
-      class: 'us-btn', type: 'button', 'aria-label': normal ? `${text} ${normal}` : text, onclick: () => actions.setSpeed(speed, true),
+      class: 'us-btn', type: 'button', 'aria-label': normal ? `${text} ${normal}` : text, onclick: () => actions.setSpeed(speed, true, shown()),
     }, text);
     return { speed, button, item: h('div', { class: 'us-preset' }, button, normal && h('span', { 'aria-hidden': 'true' }, normal)) };
   });

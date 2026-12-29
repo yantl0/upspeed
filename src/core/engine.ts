@@ -184,11 +184,13 @@ export class SpeedEngine {
     const video = this.adapter.getVideo();
     if (video !== this.#video) {
       this.#video = video;
+      this.#lastIntent = -Infinity; // it was meant for the other player
       this.#openGuard();
     }
     const ad = this.adapter.isAd();
     if (ad !== this.#ad) {
       this.#ad = ad;
+      this.#lastIntent = -Infinity; // the site sets its own speed around ads
       this.#openGuard();
     }
     if (this.#session && video?.duration === Infinity) this.#session.live = true;
@@ -381,8 +383,11 @@ export class SpeedEngine {
     return this.#active && this.#session && !this.#session.live && !this.#ad ? this.#session : null;
   }
 
-  /** `done` is false while a slider is still being dragged: the speed follows, nothing is saved. */
-  async setSpeed(rate: number, done = true): Promise<void> {
+  /**
+   * `done` is false while a slider is still being dragged: the speed follows, nothing is saved.
+   * `creatorId` is the creator the user was looking at; if the page moved on, nothing is saved either.
+   */
+  async setSpeed(rate: number, done: boolean, creatorId: string | null): Promise<void> {
     const speed = parseSpeed(rate);
     const session = this.#adjustable();
     if (speed === null || !session) return;
@@ -390,7 +395,7 @@ export class SpeedEngine {
     this.#pendingRemember = null;
     this.#apply();
     this.#publish();
-    if (done && session.creator && this.store.data.settings.autoRemember) await this.#save(session.creator, speed);
+    if (done && session.creator && session.creator.id === creatorId && this.store.data.settings.autoRemember) await this.#save(session.creator, speed);
   }
 
   /** `creatorId` is the creator the user was looking at; if the page moved on, nothing is saved. */
