@@ -3,7 +3,10 @@
  * profile, and uses it on the real sites. Nothing of the userscript API is simulated here.
  *
  *   curl -L -o .tmp/tampermonkey.crx "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=148.0.0.0&acceptformat=crx2,crx3&x=id%3Ddhdgffkkebhmkfjojejmpbldmpobfkfo%26uc"
- *   node tests/live/tampermonkey.mjs youtube|youtube-ads|bilibili .tmp/tampermonkey.crx
+ *   node tests/live/tampermonkey.mjs <scenario> .tmp/tampermonkey.crx
+ *
+ * Scenarios: youtube, youtube-ads, bilibili, tiktok, tiktok-feed, acfun, twitch. They are independent, so
+ * several can run at the same time. If a site asks for a login or a captcha, the run stops and says so.
  *
  * CHROMIUM_PATH picks the browser, HEADLESS=1 hides its window.
  */
@@ -16,12 +19,40 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 const [scenario, crx] = process.argv.slice(2);
-if (!['youtube', 'youtube-ads', 'bilibili'].includes(scenario) || !crx) {
-  console.error('Usage: node tests/live/tampermonkey.mjs youtube|youtube-ads|bilibili <tampermonkey.crx>');
+const SCENARIOS = ['youtube', 'youtube-ads', 'bilibili', 'tiktok', 'tiktok-feed', 'acfun', 'twitch'];
+if (!SCENARIOS.includes(scenario) || !crx) {
+  console.error(`Usage: node tests/live/tampermonkey.mjs ${SCENARIOS.join('|')} <tampermonkey.crx>`);
   process.exit(2);
 }
 const TAMPERMONKEY_ID = 'dhdgffkkebhmkfjojejmpbldmpobfkfo';
-const youtube = scenario !== 'bilibili';
+const youtube = scenario.startsWith('youtube');
+
+/** `player` holds the current video, `author` is where the site itself names the creator. */
+const SITE = {
+  youtube: {
+    player: '#movie_player', author: 'ytd-watch-metadata #channel-name', start: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    link: 'https://www.youtube.com/@YouTube',
+  },
+  bilibili: {
+    player: '.bpx-player-container', author: '.up-name, .staff-name', start: 'https://www.bilibili.com/video/BV1GJ411x7h7',
+    link: 'https://www.bilibili.com/video/BV1bK411W797',
+  },
+  tiktok: {
+    player: 'article[data-e2e="recommend-list-item-container"]', author: 'article[data-e2e="recommend-list-item-container"]',
+    start: scenario === 'tiktok-feed' ? 'https://www.tiktok.com/foryou' : 'https://www.tiktok.com/@7amci/video/7723572517574610197',
+    link: 'https://www.tiktok.com/@tiktok',
+  },
+  acfun: {
+    player: '#ACPlayer .container-player', author: '.up-area .up-name', start: 'https://www.acfun.cn/v/ac48815505',
+    link: 'https://www.acfun.cn/v/ac48821655',
+  },
+  twitch: {
+    player: '[data-a-target="video-player"]', author: 'h1.tw-title', start: 'https://www.twitch.tv/videos/2969051313',
+    link: 'https://www.twitch.tv/twitch',
+  },
+}[scenario.split('-')[0]];
+const site = scenario.split('-')[0];
+class Refused extends Error {}
 const shots = path.resolve('.tmp/live');
 const script = path.resolve(import.meta.dirname, '../../dist/upspeed.user.js');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -112,31 +143,47 @@ async function install() {
 
 // ---------- Looking at the page from the outside ----------
 
-const area = youtube ? '#movie_player' : '.bpx-player-container';
-const look = () => page.evaluate(([selector, yt]) => {
-  const player = document.querySelector(selector);
-  const roots = [...(player?.querySelectorAll('[data-upspeed]') ?? [])].map((host) => host.shadowRoot);
+const area = SITE.player;
+const look = () => page.evaluate(([selector, author, name]) => {
+  // Feeds have several players: the current one is on screen, and only one of them plays.
+  const shown = (element) => {
+    const box = element.getBoundingClientRect();
+    return box.width ? Math.min(box.bottom, innerHeight) - Math.max(box.top, 0) : 0;
+  };
+  const players = [...document.querySelectorAll(selector)].filter((e) => e.querySelector('video') && shown(e) > 0);
+  const player = players.sort((a, b) => shown(b) - shown(a))[0];
+  const video = player?.querySelector('video');
+  const roots = [...document.querySelectorAll('[data-upspeed]')].map((host) => host.shadowRoot);
   const find = (css) => roots.map((root) => root.querySelector(css)).find(Boolean);
   const defaults = [...(find('.us-defaults')?.querySelectorAll('.us-default') ?? [])];
   const value = (row) => row?.querySelector('dd')?.textContent.replace(/x$/, '') ?? null;
+  const creator = defaults[1]?.querySelector('b')?.textContent ?? null;
+  const response = name === 'youtube' ? player?.getPlayerResponse?.() : null;
+  const captcha = [...document.querySelectorAll('[class*="captcha" i], [id*="captcha" i]')].some((e) => e.offsetWidth > 100 && e.offsetHeight > 100);
   return {
-    video: yt ? new URLSearchParams(location.search).get('v') : location.pathname.split('/')[2],
-    rate: player?.querySelector('video')?.playbackRate ?? null,
+    video: name === 'youtube' ? new URLSearchParams(location.search).get('v')
+      : name === 'tiktok' ? video?.closest('.xgplayer-container')?.id.split('-').pop() : location.pathname.match(/^\/(?:video|videos|v)\/(\w+)/)?.[1] ?? null,
+    rate: video?.playbackRate ?? null,
     source: find('.us-chip')?.getAttribute('aria-label')?.split(/，|, /)[1] ?? null,
-    creator: defaults[1]?.querySelector('b')?.textContent ?? null,
+    creator,
+    /** Does the site show the same name next to this video? */
+    named: !!creator && [...(name === 'tiktok' ? [player, ...document.querySelectorAll('[data-e2e="cinema-creator-identity"]')] : document.querySelectorAll(author))].some((e) => e?.textContent.replace(/\s+/g, ' ').includes(creator)),
     platformDefault: value(defaults[0]),
     creatorDefault: value(defaults[1]),
-    ad: !!player?.classList.contains('ad-showing'),
-    adsSent: yt ? !!player?.getPlayerResponse?.()?.adPlacements?.length : null,
-    refused: yt ? player?.getPlayerResponse?.()?.playabilityStatus?.reason ?? null : null,
+    others: [...document.querySelectorAll('video')].filter((v) => v !== video).map((v) => v.playbackRate),
+    ad: name === 'youtube' ? !!player?.classList.contains('ad-showing') : name === 'twitch' && !!player?.querySelector('[data-a-target^="video-ad"]'),
+    adsSent: response ? !!response.adPlacements?.length : null,
+    refused: response?.playabilityStatus?.reason ?? (captcha ? 'captcha'
+      : name === 'tiktok' && [...document.querySelectorAll('[role=dialog] h2, [data-e2e="login-title"], #login-modal-title')].some((e) => e.offsetWidth && /登录|Log in/.test(e.textContent)) ? 'login' : null),
   };
-}, [area, youtube]);
+}, [area, SITE.author, site]);
 
 async function until(label, test, timeout = 15_000) {
   const end = Date.now() + timeout;
   let state;
   do {
     state = await look().catch(() => ({})); // the page may be navigating
+    if (state.refused === 'captcha' || state.refused === 'login') throw new Refused(`the site asks for a ${state.refused}`);
     if (test(state)) {
       if (label) check(label, true, JSON.stringify(state));
       return state;
@@ -150,13 +197,18 @@ async function until(label, test, timeout = 15_000) {
   return state;
 }
 
-const panel = () => page.locator(`${area} .us-popover`);
+const panel = () => page.locator('[data-upspeed] .us-popover');
 async function openPanel() {
   if (await panel().isVisible()) return;
-  const box = await page.locator(area).boundingBox();
-  await page.mouse.move(box.x + 200, box.y + 150);
-  await page.mouse.move(box.x + 220, box.y + 170);
-  await page.locator(`${area} .us-chip`).click({ timeout: 8000 });
+  if (site === 'tiktok' && await hint().isVisible()) await closeHint();
+  const chip = page.locator('[data-upspeed] .us-chip');
+  const box = await chip.evaluate((e) => {
+    const { x, y, width, height } = e.getRootNode().host.closest('article, [data-e2e="anchoring-player-column"], #movie_player, .bpx-player-container, .container-player, [data-a-target="video-player"]').getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 3 };
+  });
+  await page.mouse.move(box.x, box.y);
+  await page.mouse.move(box.x + 20, box.y + 20, { steps: 3 });
+  await chip.click({ timeout: 8000 });
   await panel().waitFor();
 }
 const pick = async (speed) => {
@@ -170,7 +222,8 @@ const NOT_SET = '未设置';
 async function visit(url) {
   if (url) await page.goto(url, { waitUntil: 'domcontentloaded' });
   else await page.reload({ waitUntil: 'domcontentloaded' });
-  await until('', (s) => s.source !== null && !s.ad, 45_000);
+  const ready = await until('', (s) => s.source !== null && !s.ad, youtube ? 90_000 : 12_000);
+  if (ready.source == null) throw new Error(`no button in the player: ${JSON.stringify(ready)}`);
   await openPanel();
   return until('', known);
 }
@@ -185,20 +238,87 @@ async function closeSignIn() {
   await signIn().waitFor({ state: 'hidden' });
   if (wasOpen) await openPanel();
 }
-const watchDialogs = () => page.addLocatorHandler(signIn(), closeSignIn);
+/** TikTok explains scrolling to new visitors and asks what they like. Both can be dismissed; neither is a login. */
+const hint = () => page.getByText('知道了', { exact: true });
+/** It may go away by itself first. */
+const closeHint = () => hint().click({ timeout: 1000 }).catch(() => {});
+const interests = () => page.getByRole('heading', { name: /你希望在 TikTok 上看到哪些/ }).or(page.locator(':text("你希望在 TikTok 上看到哪些"):visible')).first();
+async function closeInterests() {
+  log('info closing TikTok’s question about interests');
+  const title = await interests().boundingBox();
+  for (const button of await page.locator('button:visible, [role=button]:visible').all()) {
+    const box = await button.boundingBox();
+    if (box && box.width < 60 && box.x > title.x + title.width && box.x < title.x + title.width + 120 && Math.abs(box.y - title.y) < 60) {
+      await button.click();
+      return;
+    }
+  }
+}
+const watchDialogs = async () => {
+  await page.addLocatorHandler(signIn(), closeSignIn);
+  if (site !== 'tiktok') return;
+  await page.addLocatorHandler(hint(), closeHint);
+  await page.addLocatorHandler(interests(), closeInterests);
+};
 
+/** Goes to a video by somebody else the way a visitor would. Returns how to come back. */
 async function openOtherCreator(first) {
+  await page.evaluate(() => { window.sameDocument = true; });
+  const next = async () => {
+    const state = await until('', (s) => s.video && s.video !== first.video, 10_000);
+    if (!state.video || state.video === first.video) throw new Error('did not get to another video');
+  };
+  if (site === 'tiktok') {
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => [...document.querySelectorAll('article video')].some((v) => v.getBoundingClientRect().top > innerHeight / 2), null, { timeout: 8000 })
+      .catch(async () => { await look(); throw new Refused('site that offered no next video here'); });
+    await page.keyboard.press('ArrowDown');
+    await next();
+    return () => page.keyboard.press('ArrowUp');
+  }
+  if (site === 'acfun') {
+    const figure = page.locator('.recommendation figure:visible', { hasText: 'UP：' }).filter({ hasNotText: first.creator });
+    await figure.locator('a[title]').first().click();
+    await next();
+    return () => page.goBack();
+  }
+  if (site === 'twitch') { // through the category; the site never loads a new page
+    await page.keyboard.press('Escape');
+    await page.locator('[data-a-target="video-info-game-boxart-link"]').last().click();
+    await page.locator('a[href*="/videos"][href*="/directory/category/"]').first().click();
+    await page.locator('article', { has: page.locator('a[href^="/videos/"]') }).filter({ hasNotText: first.creator })
+      .locator('a[href^="/videos/"]').first().click();
+    await next();
+    return async () => { for (let i = 0; i < 4 && page.url() !== first.url; i++) { await page.goBack(); await sleep(700); } };
+  }
   const links = youtube
     ? page.locator('#related a[href^="/watch"]:visible').filter({ hasNotText: new RegExp(`${first.creator}|Mix|合辑`) }).filter({ hasText: /\w/ })
     : page.locator('.rec-list a[href*="/video/BV"], .recommend-list-v1 a[href*="/video/BV"]');
-  await page.evaluate(() => { window.sameDocument = true; });
   await links.first().click({ timeout: 20_000 });
-  await until('', (s) => s.video && s.video !== first.video);
+  await next();
+  return () => page.goBack();
+}
+
+/** The manager, and the one feature that makes a request (GM_xmlhttpRequest and @connect). */
+async function manage(creators) {
+  await openPanel();
+  await page.locator('.us-panel-foot button').click();
+  const manager = page.locator('dialog.us-overlay');
+  await manager.waitFor();
+  const text = await manager.innerText();
+  check('manager lists the creators', creators.every((name) => text.includes(name)));
+  await manager.getByPlaceholder(/youtube\.com/).fill(SITE.link);
+  await page.keyboard.press('Enter');
+  const added = await manager.getByText(/已.*保存|已为/).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  const ask = context.pages().find((p) => p.url().startsWith('chrome-extension:'));
+  check('creator added by link', added, ask ? 'Tampermonkey asks for permission' : '');
+  await page.screenshot({ path: `${shots}/tm-${scenario}-manager.png` });
 }
 
 async function everydayUse() {
-  await visit(youtube ? 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' : 'https://www.bilibili.com/video/BV1GJ411x7h7');
-  const first = await until('panel shows; creator identified; nothing set', (s) => known(s) && s.creatorDefault === NOT_SET && s.platformDefault === NOT_SET);
+  await visit(SITE.start);
+  const first = await until('panel shows; creator identified; nothing set', (s) => known(s) && s.named && s.creatorDefault === NOT_SET && s.platformDefault === NOT_SET);
+  first.url = page.url();
   await page.screenshot({ path: `${shots}/tm-${scenario}-panel.png` });
 
   check('auto-save is on by default', await autoSave().isChecked());
@@ -236,10 +356,11 @@ async function everydayUse() {
     return page.evaluate(measure, area);
   };
   const measure = async (selector) => {
-    const video = document.querySelector(`${selector} video`);
+    const video = [...document.querySelectorAll(`${selector} video`)].find((v) => v.getBoundingClientRect().top < innerHeight / 2);
     if (video.paused) await video.play();
     const from = [video.currentTime, performance.now()];
     await new Promise((resolve) => setTimeout(resolve, 3000));
+    if (video.currentTime < from[0]) return 0; // short videos start over
     return (video.currentTime - from[0]) / ((performance.now() - from[1]) / 1000);
   };
   let speed = 0;
@@ -247,23 +368,25 @@ async function everydayUse() {
   check('video really advances at 2×', Math.abs(speed - 2) <= 0.1, `measured ${speed.toFixed(2)}`);
   check('checkbox kept after reload', await autoSave().isChecked());
 
-  await openOtherCreator(first);
-  check('switched inside the site, without a page load', await page.evaluate(() => window.sameDocument === true));
-  await until('', (s) => !s.ad, 45_000);
+  const back = await openOtherCreator(first);
+  const same = await page.evaluate(() => window.sameDocument === true);
+  if (site === 'acfun') log('info switching', same ? 'kept the page' : 'loaded a new page');
+  else check('switched inside the site, without a page load', same);
+  await until('', (s) => !s.ad, 90_000);
   await openPanel();
   const { refused } = await until('', (s) => known(s) || s.refused);
   if (refused) { // happens after a number of runs; nothing can be learned from such a page
     untested = `everything from the second creator on, YouTube refused to play: ${refused}`;
     return;
   }
-  const second = await until('other creator: platform default, not the first one’s speed', (s) => known(s) && s.creator !== first.creator && s.rate === 1.25 && s.creatorDefault === NOT_SET);
+  const second = await until('other creator: platform default, not the first one’s speed', (s) => known(s) && s.named && s.creator !== first.creator && s.rate === 1.25 && s.creatorDefault === NOT_SET);
   await sleep(3000);
   await until('still so 3 s later; switching saved nothing', (s) => s.rate === 1.25 && s.creatorDefault === NOT_SET, 100);
   await pick('1.5');
   await until('other creator gets a speed of their own', (s) => s.rate === 1.5 && s.creatorDefault === '1.50');
 
-  await page.goBack();
-  await until('', (s) => s.video === first.video && !s.ad, 45_000);
+  await back();
+  await until('', (s) => s.video === first.video && !s.ad, youtube ? 90_000 : 10_000);
   await openPanel();
   await until('back to the first creator: their speed', (s) => s.creator === first.creator && s.rate === 2 && s.creatorDefault === '2.00');
   await autoSave().uncheck();
@@ -273,19 +396,76 @@ async function everydayUse() {
   await visit();
   await until('and the saved speed is back after reload', (s) => s.rate === 2 && s.creatorDefault === '2.00');
 
-  // The manager, and the one feature that makes a request (GM_xmlhttpRequest and @connect).
+  await manage([first.creator, second.creator]);
+}
+
+/** Scrolls through a feed: every video has to get the speed of its own creator, and nobody else's. */
+async function feed() {
+  await visit(SITE.start);
+  await until('creator identified', (s) => known(s) && s.named);
+  const expected = new Map();
+  const press = async (key, previous) => {
+    if (await interests().isVisible()) await closeInterests();
+    if (key === 'ArrowDown') { // the next one has to be there
+      await page.waitForFunction(() => [...document.querySelectorAll('article video')].some((v) => v.getBoundingClientRect().top > innerHeight / 2));
+    }
+    await page.keyboard.press('Escape'); // closes the panel, so that the site gets the key
+    await page.keyboard.press(key);
+    await until('', (s) => s.video && s.video !== previous && s.source !== null, 8000);
+    await sleep(700);
+    await openPanel();
+    return until('', known, 6000);
+  };
+  let state = await look();
+  const right = (s) => known(s) && s.named && s.rate === Number(expected.get(s.creator) ?? 1) && s.others.every((rate) => rate === 1)
+    && s.creatorDefault === (expected.has(s.creator) ? Number(expected.get(s.creator)).toFixed(2) : NOT_SET);
+  const save = async (speed) => {
+    const { creator } = await look();
+    await pick(speed);
+    expected.set(creator, speed);
+    await until(`saved ${speed} for them only`, (s) => s.creator === creator && right(s), 3000);
+  };
+  // TikTok asks visitors to log in after a few videos, and the test ends there. So first things first.
+  const first = state;
+  await save('1.5');
+  state = await press('ArrowDown', state.video);
+  await until('next video: right creator, normal speed, others untouched', right, 3000);
+  await save('2.0');
+  const second = state;
+  state = await press('ArrowUp', state.video);
+  await until('back at the first: their speed', (s) => s.video === first.video && right(s), 3000);
+  await autoSave().uncheck();
+  await pick('3.0');
+  await until('unchecked: for this video only', (s) => s.rate === 3 && s.source === '仅本视频' && s.creatorDefault === '1.50' && s.others.every((rate) => rate === 1), 3000);
+  await autoSave().check();
+  state = await press('ArrowDown', state.video);
+  await until('down again: the second creator’s speed', (s) => s.video === second.video && right(s), 3000);
+  // The site's own speed menu opens above its button while the mouse is there
+  await page.keyboard.press('Escape');
+  const button = await page.locator('[data-e2e="cinema-playback-control-speed"]').boundingBox();
+  await page.mouse.move(button.x + 20, button.y - 80);
+  await page.mouse.move(button.x + 20, button.y + 15, { steps: 5 });
+  await sleep(500);
+  const option = await page.locator('[data-e2e="cinema-playback-panel-speed"] [role=option]', { hasText: '1.25' }).boundingBox();
+  await page.mouse.move(option.x + option.width / 2, option.y + option.height / 2, { steps: 8 });
+  await page.screenshot({ path: `${shots}/tm-${scenario}-menu.png` });
+  await sleep(200); // the menu ignores a press while it is still opening
+  await page.mouse.down();
+  await sleep(60);
+  await page.mouse.up();
+  await sleep(1500);
   await openPanel();
-  await page.locator('.us-panel-foot button').click();
-  const manager = page.locator('dialog.us-overlay');
-  await manager.waitFor();
-  const text = await manager.innerText();
-  check('manager lists both creators', text.includes(first.creator) && text.includes(second.creator));
-  await manager.getByPlaceholder(/youtube\.com/).fill(youtube ? 'https://www.youtube.com/@YouTube' : 'https://www.bilibili.com/video/BV1bK411W797');
-  await page.keyboard.press('Enter');
-  const added = await manager.getByText(/已.*保存|已为/).first().waitFor({ timeout: 20_000 }).then(() => true, () => false);
-  const ask = context.pages().find((p) => p.url().startsWith('chrome-extension:'));
-  check('creator added by link', added, ask ? 'Tampermonkey asks for permission' : '');
-  await page.screenshot({ path: `${shots}/tm-${scenario}-manager.png` });
+  await until('the site’s own menu is saved too', (s) => s.rate === 1.25 && s.creatorDefault === '1.25', 3000);
+  await page.screenshot({ path: `${shots}/tm-${scenario}-panel.png` });
+  expected.set((await look()).creator, '1.25');
+  await manage([first.creator, second.creator]);
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.us-overlay').waitFor({ state: 'hidden' });
+  for (const speed of [null, '1.25', null]) {
+    state = await press('ArrowDown', state.video);
+    await until('further down: right creator and speed, others untouched', right, 3000);
+    if (speed) await save(speed);
+  }
 }
 
 /** With auto-save on, tries to change the speed during an ad. Whether there is an ad is up to YouTube. */
@@ -326,13 +506,15 @@ try {
   await install();
   page.on('pageerror', (error) => { if (/upspeed/i.test(error.stack ?? '')) check('no error in the script', false, error.message); });
   await watchDialogs();
-  await (scenario === 'youtube-ads' ? ads() : everydayUse());
+  await ({ 'youtube-ads': ads, 'tiktok-feed': feed }[scenario] ?? everydayUse)();
 } catch (error) {
-  check('run completed', false, error.message.split('\n').slice(0, 3).join(' '));
+  if (error instanceof Refused) untested = `everything after this point, ${error.message}`;
+  else check('run completed', false, error.message.split('\n').slice(0, 3).join(' '));
   await page.screenshot({ path: `${shots}/tm-${scenario}-error.png` }).catch(() => {});
 }
 await context.close();
 server.close();
 await rm(temp, { recursive: true, force: true });
-log(failed ? `${failed} problem(s)` : untested ? `NOT TESTED: ${untested}` : 'all checks passed');
+if (untested) log(`NOT TESTED: ${untested}`);
+log(failed ? `${failed} problem(s)` : untested ? 'no problem in what was tested' : 'all checks passed');
 process.exit(failed || untested ? 1 : 0);

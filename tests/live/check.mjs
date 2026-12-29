@@ -194,6 +194,7 @@ try {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('ytd-watch-metadata h1').waitFor({ timeout: 20_000 });
+    await until('no ad after the reload', (s) => s.source !== null && !s.ad, 90_000);
     await until('rule applied after a reload', (s) => s.rate === 1.5 && s.source === names.creator);
     await page.keyboard.press('Shift+<');
     await sleep(1500);

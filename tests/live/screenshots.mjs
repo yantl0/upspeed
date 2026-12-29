@@ -21,7 +21,7 @@ const names = lang === 'zh'
   ? ['示例科技频道', '每日英语听力（示例）', '历史慢慢讲（示例）', '厨房实验室（示例）', '示例音乐现场', '编程入门课（示例）']
   : ['Example Tech Channel', 'Daily Listening (example)', 'Slow History (example)', 'Kitchen Lab (example)', 'Example Live Music', 'Intro to Coding (example)'];
 const rules = names.map((name, i) => ({
-  platform: i % 2 ? 'bilibili' : 'youtube', id: i % 2 ? `10000${i}` : uc('abc'[i / 2]), name,
+  platform: ['youtube', 'bilibili', 'tiktok', 'youtube', 'twitch', 'acfun'][i], id: i % 3 ? `10000${i}` : uc('ab'[i / 3]), name,
   speed: [1.75, 1.25, 1.5, 2, 1, 1.35][i], updatedAt: Date.UTC(2026, 11, 26) - i * 3 * day,
 }));
 // The popup follows the system's language, not the emulated one, so choose it explicitly.
@@ -100,11 +100,14 @@ try {
     ['https://www.youtube.com/@RickAstleyYT', 'Rick Astley'],
     ['https://www.bilibili.com/video/BV1GJ411x7h7/', '索尼音乐中国'],
     ['https://space.bilibili.com/486906719', '索尼音乐中国'],
+    ['https://www.tiktok.com/@tiktok', 'TikTok'],
+    ['https://www.acfun.cn/v/ac48821655', ''],
+    ['https://www.twitch.tv/twitch', 'Twitch'],
   ]) {
     const message = await add(text);
-    check(`add ${text}: ${message}`, message.includes(expected));
+    check(`add ${text}: ${message}`, message.includes(expected) && !await page.locator('.us-add .us-message.us-error').count());
   }
-  check('rejects other links', /YouTube/.test(await add('https://example.com/@a')) && await page.locator('.us-rule').count() === 2);
+  check('rejects other links', /视频网站|video|支持/i.test(await add('https://example.com/@a')) && await page.locator('.us-rule').count() === 5);
 
   // Editing, deleting and undo
   await page.locator('.us-rule .us-edit').first().click();
@@ -114,11 +117,11 @@ try {
   await page.locator('.us-rule-actions button:not(.us-edit)').first().click();
   await page.locator('.us-toast button').click();
   await sleep(300);
-  check('edit, delete, undo', await page.locator('.us-rule').count() === 2);
+  check('edit, delete, undo', await page.locator('.us-rule').count() === 5);
 
   // Import: preview, then replace; export must give the same rules back
   await worker.evaluate(() => chrome.storage.local.clear());
-  await worker.evaluate((data) => chrome.storage.local.set(data), { ...seed, ...settings, 'upspeed:defaults': { global: 1.25, youtube: null, bilibili: null } });
+  await worker.evaluate((data) => chrome.storage.local.set(data), { ...seed, ...settings, 'upspeed:defaults': { global: 1.25, youtube: null, bilibili: null } /* as written by 0.1 */ });
   await page.reload();
   await page.locator('.us-rule').first().waitFor();
   await shoot(page, 'manager');
